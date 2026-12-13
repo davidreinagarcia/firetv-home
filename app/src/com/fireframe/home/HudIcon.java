@@ -63,6 +63,22 @@ final class HudIcon extends View {
             for (float[] d : new float[][] {{.3f, .3f}, {.7f, .3f}, {.5f, .5f}, {.3f, .7f}, {.7f, .7f}})
                 c.drawCircle(w * d[0], h * d[1], w * 0.045f, line);
             line.setStyle(Paint.Style.STROKE);
+        } else if (kind == QuickMenu.HUD_VPN) { // VPN: a shield, green with a check when it is on, a dash when it is off
+            Path sh = new Path(), mark = new Path();
+            sh.moveTo(w * .5f, h * .12f);
+            sh.lineTo(w * .84f, h * .26f);
+            sh.lineTo(w * .84f, h * .52f);
+            sh.quadTo(w * .84f, h * .78f, w * .5f, h * .9f);
+            sh.quadTo(w * .16f, h * .78f, w * .16f, h * .52f);
+            sh.lineTo(w * .16f, h * .26f);
+            sh.close();
+            if (filled) { mark.moveTo(w * .34f, h * .5f); mark.lineTo(w * .46f, h * .62f); mark.lineTo(w * .68f, h * .38f); }
+            else { mark.moveTo(w * .36f, h * .5f); mark.lineTo(w * .64f, h * .5f); }
+            int keep = line.getColor();
+            line.setColor(filled ? 0xFF4CD08A : 0xB3FFFFFF);
+            c.drawPath(sh, line);
+            c.drawPath(mark, line);
+            line.setColor(keep);
         } else if (kind == QuickMenu.HUD_MOVIES) { // Movies: a clapperboard
             box.set(w * 0.14f, h * 0.36f, w * 0.86f, h * 0.84f);
             c.drawRoundRect(box, s.px(5), s.px(5), line);

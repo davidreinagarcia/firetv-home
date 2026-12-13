@@ -14,8 +14,8 @@ import org.json.JSONObject;
 // from grey to colour as the download goes, the title, a gold bar and the time left. It asks the bridge on Alexandria
 // every few seconds and draws nothing at all while there is nothing to show. Over the banner, under the menus.
 final class DownloadBar extends View {
-    private static final float L = 480, T = 26, R = 1080, B = 174;   // where it sits in the 1920 by 1080 canvas
-    private static final long CYCLE = 7000, SHOW_DONE = 120000;
+    private static final float L = 480, T = 26, R = 990, B = 174;   // where it sits in the 1920 by 1080 canvas
+    private static final long CYCLE = 7000;
 
     private static final class Item {
         String kind, state, title, poster, eta, quality, fitted;
@@ -29,7 +29,6 @@ final class DownloadBar extends View {
     private final HomeScreen home;
     private final Ui ui;
     private final Paint gray = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG), color = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final Map<Integer, Long> doneSeen = new HashMap<>();
     private final RectF box = new RectF(), area = new RectF();
     private List<Item> items = new ArrayList<>();
     private float appear;           // 0 hidden, 1 fully there, eased
@@ -57,10 +56,17 @@ final class DownloadBar extends View {
             MoviesApi.get(home.ctx, "/v1/activity", (json, err) -> {
                 asking = false;
                 if (json != null) take(json.optJSONArray("items"));
-                postDelayed(poll, items.isEmpty() ? 10000 : 4000);
+                postDelayed(poll, nextPollMs());
             });
         }
     };
+
+    // Quick while something is downloading, so the bar follows it; lazy when there is nothing to watch.
+    private long nextPollMs() {
+        if (items.isEmpty()) return 10000;
+        for (Item it : items) if (it.state.equals("downloading")) return 3000;
+        return 5000;
+    }
 
     private boolean canShow() {
         return home.ctx instanceof android.app.Activity && home.hasWindowFocus() && home.layers.isEmpty()
@@ -91,14 +97,14 @@ final class DownloadBar extends View {
             it.eta = o.isNull("eta") ? null : o.optString("eta", null);
             it.quality = o.optString("quality");
             it.dual = o.optBoolean("dual");
-            if (it.kind.equals("done")) { // a finished movie shows for two minutes after the TV first hears about it
-                Long seen = doneSeen.get(it.tmdb);
-                if (seen == null) doneSeen.put(it.tmdb, seen = t);
-                if (t - seen > SHOW_DONE) continue;
-            }
             for (Item old : items) if (old.tmdb == it.tmdb) { it.shown = old.shown; it.fitted = old.fitted; it.fitW = old.fitW; }
             now.add(it);
         }
+        // "Ready" stays until something new comes in (a request being searched, a download) and goes then. The bridge
+        // already drops it after ten hours.
+        boolean busy = false;
+        for (Item it : now) if (!it.kind.equals("done")) busy = true;
+        if (busy) for (int i = now.size() - 1; i >= 0; i--) if (now.get(i).kind.equals("done")) now.remove(i);
         boolean wasEmpty = items.isEmpty();
         items = now;
         if (wasEmpty && !now.isEmpty()) cycleFrom = t;
@@ -146,7 +152,7 @@ final class DownloadBar extends View {
         int n = items.size();
         int idx = (int) (((now - cycleFrom) / CYCLE) % n);
         Item it = items.get(Math.min(idx, n - 1));
-        float kp = 1 - (float) Math.exp(-dt / 600f);
+        float kp = 1 - (float) Math.exp(-dt / 450f);
         it.shown += (it.progress - it.shown) * kp;
         c.save();
         Ui.fit(c, getWidth(), getHeight());

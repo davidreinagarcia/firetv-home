@@ -19,7 +19,7 @@ final class QuickMenu {
     // The quick menu is a Beta feature. This is its default for a new install.
     static final String HUD_DEFAULT = "off";
 
-    static final int HUD_PROFILE = 0, HUD_APPS = 1, HUD_SLEEP = 2, HUD_MIRROR = 3, HUD_SETTINGS = 4, HUD_GAMES = 5, HUD_PARTY = 6, HUD_MOVIES = 7;
+    static final int HUD_PROFILE = 0, HUD_APPS = 1, HUD_SLEEP = 2, HUD_MIRROR = 3, HUD_SETTINGS = 4, HUD_GAMES = 5, HUD_PARTY = 6, HUD_MOVIES = 7, HUD_VPN = 8;
     ViewGroup hudLayer;
 
     View hudTile(int kind, String label, final int which) {

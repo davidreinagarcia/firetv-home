@@ -30,7 +30,7 @@ public class MoviesActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // adb shell am start -n com.fireframe.home/.MoviesActivity --es url tv.example.com --es token <token>
-        if (getIntent().hasExtra("token")) MoviesApi.configure(this, getIntent().getStringExtra("url") != null ? getIntent().getStringExtra("url") : "https://tv.queenalexandria.online", getIntent().getStringExtra("token"));
+        if (getIntent().hasExtra("token")) MoviesApi.configure(this, getIntent().getStringExtra("url") != null ? getIntent().getStringExtra("url") : "https://tvapi.queenalexandria.online", getIntent().getStringExtra("token"));
         FrameLayout root = new FrameLayout(this);
         view = new MoviesView(this);
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));

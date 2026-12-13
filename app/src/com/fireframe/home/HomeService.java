@@ -369,6 +369,89 @@ public class HomeService extends AccessibilityService {
         wm.updateViewLayout(overlay, lp);
     }
 
+    // ---- VPN ----
+
+    private final android.os.Handler vpnH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private VpnSwitch.Cover vpnCover;
+    private boolean vpnBusy;
+
+    // Turns Tailscale on or off by pressing its own switch. Tailscale opens behind a cover that shows the home screen.
+    static boolean toggleVpn(android.graphics.Bitmap snap) {
+        HomeService s = running;
+        if (s == null || s.wm == null) return false;
+        s.beginVpn(snap);
+        return true;
+    }
+
+    private void beginVpn(android.graphics.Bitmap snap) {
+        if (vpnBusy) return;
+        final Intent launch = getPackageManager().getLaunchIntentForPackage(VpnSwitch.TAILSCALE);
+        if (launch == null) {
+            android.widget.Toast.makeText(this, "Tailscale is not installed", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        vpnBusy = true;
+        final boolean want = !VpnSwitch.up(this);
+        vpnCover = new VpnSwitch.Cover(this, snap, want);
+        try {
+            wm.addView(vpnCover, new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_FULLSCREEN
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.OPAQUE));
+        } catch (RuntimeException e) {
+            vpnCover = null; // it still works, only Tailscale's screen shows for a moment
+        }
+        // A beat for the cover to be drawn before Tailscale opens under it.
+        vpnH.postDelayed(new Runnable() {
+            @Override public void run() {
+                startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                vpnStep(want, 0, false);
+            }
+        }, 140);
+    }
+
+    private void vpnStep(final boolean want, final int tick, final boolean pressed) {
+        boolean p = pressed || (tick < 50 && pressVpnSwitch(want));
+        if (p && VpnSwitch.up(this) == want) { endVpn(true, want); return; }
+        if (tick >= 75) { endVpn(false, want); return; }
+        final boolean pp = p;
+        vpnH.postDelayed(new Runnable() { @Override public void run() { vpnStep(want, tick + 1, pp); } }, 150);
+    }
+
+    // Presses the switch if it is not already where it should be. True once it has been pressed or is already right.
+    private boolean pressVpnSwitch(boolean want) {
+        for (AccessibilityWindowInfo w : getWindows()) {
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root == null || !VpnSwitch.TAILSCALE.contentEquals(root.getPackageName())) continue;
+            AccessibilityNodeInfo sw = VpnSwitch.findSwitch(root, 0);
+            if (sw == null) continue;
+            if (sw.isChecked() == want) return true;
+            AccessibilityNodeInfo n = sw;
+            while (n != null && !n.isClickable()) n = n.getParent();
+            return n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        return false;
+    }
+
+    // The home screen comes back to the front under the cover, so removing the cover shows no other app.
+    private void endVpn(boolean ok, boolean want) {
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        final VpnSwitch.Cover cover = vpnCover;
+        if (cover != null) cover.done(ok, null);
+        vpnH.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (cover != null) {
+                    try { wm.removeViewImmediate(cover); } catch (RuntimeException e) { /* already gone */ }
+                }
+                vpnCover = null;
+                vpnBusy = false;
+            }
+        }, cover == null ? 0 : ok ? 1100 : 2200);
+    }
+
     // Opens an app by pressing its tile on Amazon's launcher, behind the overlay. Amazon's launcher can
     // start apps right away; FireFrame can't for 5 seconds after Home. Amazon's window can take a
     // moment to show up, so this tries for about a second before falling back to a normal launch.

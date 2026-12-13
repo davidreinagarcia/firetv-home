@@ -236,7 +236,7 @@ public class HomeScreen extends FrameLayout {
         base.addView(dateLine, at(142, 140, -2, -2));
 
         // Top right: night mode (when turned on in the settings), wallpaper, all apps, settings.
-        moonBtn = addIconView(new HudIcon(this, QuickMenu.HUD_SLEEP), 1920 - 140 - 76 * 4 - 24 * 3, new View.OnClickListener() {
+        moonBtn = addIconView(new HudIcon(this, QuickMenu.HUD_SLEEP), 1920 - 140 - 76 * 4 - 24 * 3 - 100 * 4, new View.OnClickListener() {
             @Override public void onClick(View v) { look.toggleNight(); }
         });
         gamesBtn = addIconView(new HudIcon(this, QuickMenu.HUD_GAMES), 1920 - 140 - 76 * 4 - 24 * 3 - 100 * 2, new View.OnClickListener() {
@@ -248,6 +248,10 @@ public class HomeScreen extends FrameLayout {
         partyBtn = addIconView(new HudIcon(this, QuickMenu.HUD_PARTY), 1920 - 140 - 76 * 4 - 24 * 3 - 100, new View.OnClickListener() {
             @Override public void onClick(View v) { openOwn(PartyActivity.class); }
         });
+        vpnBtn = addIconView(new HudIcon(this, QuickMenu.HUD_VPN), 1920 - 140 - 76 * 4 - 24 * 3, new View.OnClickListener() {
+            @Override public void onClick(View v) { toggleVpn(); }
+        });
+        refreshVpn();
         imageBtn = addIcon("image", 1920 - 140 - 76 * 3 - 24 * 2, new View.OnClickListener() {
             @Override public void onClick(View v) { wall.nextWallpaper(); }
         });
@@ -346,6 +350,8 @@ public class HomeScreen extends FrameLayout {
         IntentFilter time = new IntentFilter(Intent.ACTION_TIME_CHANGED); // the TV syncs its clock after boot
         time.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         ctx.registerReceiver(timeChanged, time);
+        vpnWatch = new VpnSwitch.Watch(ctx, new Runnable() { @Override public void run() { refreshVpn(); } });
+        refreshVpn();
         tick.run();
     }
 
@@ -353,6 +359,7 @@ public class HomeScreen extends FrameLayout {
     protected void onDetachedFromWindow() {
         ctx.unregisterReceiver(packagesChanged);
         ctx.unregisterReceiver(timeChanged);
+        if (vpnWatch != null) vpnWatch.stop();
         removeCallbacks(tick);
         move.cancelMoveQuiet();
         super.onDetachedFromWindow();
@@ -411,7 +418,8 @@ public class HomeScreen extends FrameLayout {
     // menus and go back to the dock.
     static long homeResetAt; // when the overlay last took a Home press
     boolean snap; // while set, a focus change shows at once instead of fading
-    View nightScrim, moonBtn, imageBtn, gridBtn, settingsBtn, gamesBtn, partyBtn, moviesBtn;
+    View nightScrim, moonBtn, imageBtn, gridBtn, settingsBtn, gamesBtn, partyBtn, moviesBtn, vpnBtn;
+    VpnSwitch.Watch vpnWatch;
 
     // The overlay must not pass its focus on to the first button when it hides or shows: that button would be lit
     // for a moment and the focus would seem to jump from there to the dock. So focus is blocked until onShown
@@ -504,6 +512,32 @@ public class HomeScreen extends FrameLayout {
     void disarmIdle() { removeCallbacks(idleStart); }
 
     // Game Night and Party Mode are apps of their own, started from the buttons at the top.
+    // The shield is green with a check while the VPN is up.
+    void refreshVpn() {
+        if (vpnBtn == null) return;
+        boolean on = VpnSwitch.up(ctx);
+        ((HudIcon) ((FrameLayout) vpnBtn).getChildAt(0)).setFilled(on);
+        vpnBtn.setContentDescription(on ? "VPN on. Press to turn it off" : "VPN off. Press to turn it on");
+    }
+
+    // Switches the VPN without Tailscale's own screen ever showing: a picture of this screen goes over it.
+    void toggleVpn() {
+        android.graphics.Bitmap snap = null;
+        try {
+            snap = android.graphics.Bitmap.createBitmap(Math.max(1, getWidth() / 2), Math.max(1, getHeight() / 2), android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(snap);
+            cv.scale(.5f, .5f);
+            draw(cv);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            snap = null;
+        }
+        if (!HomeService.toggleVpn(snap)) { // the accessibility service is off: the best left is Tailscale itself
+            Intent i = ctx.getPackageManager().getLaunchIntentForPackage(VpnSwitch.TAILSCALE);
+            if (i != null) ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            else android.widget.Toast.makeText(ctx, "Tailscale is not installed", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     void openOwn(Class<?> cls) {
         disarmIdle();
         ctx.startActivity(new Intent(ctx, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -967,7 +1001,7 @@ public class HomeScreen extends FrameLayout {
     // Left of the first button and right of the last one (the night mode button comes and goes) stay in the row.
     void fixTopFocus() {
         View first = null, last = null;
-        for (View v : new View[] {moviesBtn, gamesBtn, partyBtn, moonBtn, imageBtn, gridBtn, settingsBtn}) {
+        for (View v : new View[] {moonBtn, moviesBtn, gamesBtn, partyBtn, vpnBtn, imageBtn, gridBtn, settingsBtn}) {
             v.setNextFocusLeftId(View.NO_ID);
             v.setNextFocusRightId(View.NO_ID);
             if (v.getVisibility() == View.VISIBLE) {
