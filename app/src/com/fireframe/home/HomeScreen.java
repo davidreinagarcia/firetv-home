@@ -174,6 +174,7 @@ public class HomeScreen extends FrameLayout {
     final Ui ui;
     final Brand brand;
     final BuzzGag buzz;
+    final DownloadBar downloads;
     boolean campus() { return brand != null && brand.getVisibility() == VISIBLE; }
     final Context ctx;
 
@@ -214,6 +215,9 @@ public class HomeScreen extends FrameLayout {
         // Over the banner and the dock, under the menus: the rare gag where Buzz borrows the T of TECH.
         buzz = new BuzzGag(this);
         root.addView(buzz, new FrameLayout.LayoutParams(-1, -1));
+        // The card for a movie that is downloading, in the header band. It draws nothing while there is nothing to show.
+        downloads = new DownloadBar(this);
+        root.addView(downloads, new FrameLayout.LayoutParams(-1, -1));
         // Night mode: a dark, warm veil over everything, kept on top of the menus too.
         nightScrim = new View(ctx);
         nightScrim.setBackgroundColor(0xFF140A02);
@@ -237,6 +241,9 @@ public class HomeScreen extends FrameLayout {
         });
         gamesBtn = addIconView(new HudIcon(this, QuickMenu.HUD_GAMES), 1920 - 140 - 76 * 4 - 24 * 3 - 100 * 2, new View.OnClickListener() {
             @Override public void onClick(View v) { openOwn(GamesActivity.class); }
+        });
+        moviesBtn = addIconView(new HudIcon(this, QuickMenu.HUD_MOVIES), 1920 - 140 - 76 * 4 - 24 * 3 - 100 * 3, new View.OnClickListener() {
+            @Override public void onClick(View v) { openOwn(MoviesActivity.class); }
         });
         partyBtn = addIconView(new HudIcon(this, QuickMenu.HUD_PARTY), 1920 - 140 - 76 * 4 - 24 * 3 - 100, new View.OnClickListener() {
             @Override public void onClick(View v) { openOwn(PartyActivity.class); }
@@ -357,7 +364,7 @@ public class HomeScreen extends FrameLayout {
     // --es slide <minutes>, --es weather_city <city or off>, and --es welcome run for the setup guide, and --es set key=value,key=value for any setting with a list of values.
     void applyExtras(Intent intent) {
         String w = intent == null ? null : intent.getStringExtra("wallpaper");
-        if (intent != null && intent.hasExtra("buzzroll")) buzz.configure(intent.getLongExtra("buzzroll", BuzzGag.ROLL), intent.getFloatExtra("buzzchance", .7f));
+        if (intent != null && intent.hasExtra("buzzroll")) buzz.configure(intent.getLongExtra("buzzroll", 30000L), intent.getFloatExtra("buzzchance", .5f));
         if (intent != null && intent.getBooleanExtra("buzz", false)) { // adb: am start ... --ez buzz true [--ei buzzdir -1]
             final int d = intent.getIntExtra("buzzdir", 0);
             post(() -> buzz.startNow(d));
@@ -404,7 +411,7 @@ public class HomeScreen extends FrameLayout {
     // menus and go back to the dock.
     static long homeResetAt; // when the overlay last took a Home press
     boolean snap; // while set, a focus change shows at once instead of fading
-    View nightScrim, moonBtn, imageBtn, gridBtn, settingsBtn, gamesBtn, partyBtn;
+    View nightScrim, moonBtn, imageBtn, gridBtn, settingsBtn, gamesBtn, partyBtn, moviesBtn;
 
     // The overlay must not pass its focus on to the first button when it hides or shows: that button would be lit
     // for a moment and the focus would seem to jump from there to the dock. So focus is blocked until onShown
@@ -960,7 +967,7 @@ public class HomeScreen extends FrameLayout {
     // Left of the first button and right of the last one (the night mode button comes and goes) stay in the row.
     void fixTopFocus() {
         View first = null, last = null;
-        for (View v : new View[] {gamesBtn, partyBtn, moonBtn, imageBtn, gridBtn, settingsBtn}) {
+        for (View v : new View[] {moviesBtn, gamesBtn, partyBtn, moonBtn, imageBtn, gridBtn, settingsBtn}) {
             v.setNextFocusLeftId(View.NO_ID);
             v.setNextFocusRightId(View.NO_ID);
             if (v.getVisibility() == View.VISIBLE) {

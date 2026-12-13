@@ -74,8 +74,16 @@ public class GamesActivity extends Activity {
         void open(int i, boolean tutorial) {
             sel = i; top = Math.max(0, place(i) - ROWS + 1);
             if (tutorial) openTutorial(i, false);
-            else { game = Games.create(i, players, rng); gameIndex = i; }
+            else begin(i);
         }
+
+        // Make the game. The spicy ones play every card, mild to unhinged, shuffled together.
+        private void begin(int i) {
+            game = Games.create(i, players, rng);
+            gameIndex = i;
+        }
+
+        private void start(int i) { begin(i); }
 
         boolean back() {
             if (tut != null) { closeTutorial(); invalidate(); return true; }
@@ -95,8 +103,9 @@ public class GamesActivity extends Activity {
         private void closeTutorial() {
             prefs.edit().putBoolean("howto2_" + tutGame, true).apply();
             tut = null;
-            if (tutStarts) { game = Games.create(tutGame, players, rng); gameIndex = tutGame; }
+            boolean go = tutStarts;
             tutStarts = false;
+            if (go) start(tutGame);
         }
 
         @Override public boolean onKeyDown(int k, KeyEvent e) {
@@ -126,7 +135,7 @@ public class GamesActivity extends Activity {
                 default:
                     if (Games.ok(k)) {
                         if (!seen(sel)) openTutorial(sel, true);
-                        else { game = Games.create(sel, players, rng); gameIndex = sel; }
+                        else start(sel);
                         break;
                     }
                     return super.onKeyDown(k, e);

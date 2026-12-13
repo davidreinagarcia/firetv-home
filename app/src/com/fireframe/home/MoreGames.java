@@ -298,7 +298,9 @@ final class MoreGames {
         long turnStart;
         boolean timedOut;
 
-        Categories(int players, Random rng) { this.players = players; order = shuffled(Prompts2.CATEGORIES.length, rng); }
+        final String[] bank = Banks.categories();
+
+        Categories(int players, Random rng) { this.players = players; order = shuffled(bank.length, rng); }
 
         long limit() { return Math.max(3500, 6000 - 250L * answers); }
 
@@ -327,7 +329,8 @@ final class MoreGames {
             ui.rect(c, 240, 250, Ui.W - 240, 640, Brand.PANEL);
             ui.frame(c, 240, 250, Ui.W - 240, 640, Brand.GOLD, 6);
             ui.caps(c, "CATEGORY", Ui.W / 2f, 320, 28, Brand.GOLD, 8, Paint.Align.CENTER);
-            ui.wrap(c, Prompts2.CATEGORIES[order[cat]].toUpperCase(), Ui.W / 2f, 500, 1300, 120, 130, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
+            Games.chip(c, ui, bank[order[cat]], 280, 296);
+            ui.wrap(c, Banks.text(bank[order[cat]]).toUpperCase(), Ui.W / 2f, 500, 1300, 120, 130, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
             if (state == 0) {
                 ui.text(c, "PRESS OK, THEN NAME ONE", Ui.W / 2f, 800, 70, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
             } else if (state == 1) {
@@ -352,7 +355,9 @@ final class MoreGames {
         int pos = -1;
         long countFrom;
 
-        Rather(Random rng) { order = shuffled(Prompts2.RATHER.length, rng); }
+        final String[] bank = Banks.rather();
+
+        Rather(Random rng) { order = shuffled(bank.length, rng); }
 
         public boolean key(int k, long now) {
             if (!Games.ok(k)) return false;
@@ -368,11 +373,12 @@ final class MoreGames {
                 ui.text(c, "Press OK for the first question", Ui.W / 2f, 560, 80, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
                 return;
             }
-            String[] two = Prompts2.RATHER[order[pos]].split("\\|");
+            String[] two = Banks.text(bank[order[pos]]).split("\\|");
             ui.rect(c, Ui.SAFE_X + 24, 230, Ui.W / 2f - 12, 800, Brand.PURPLE);
             ui.rect(c, Ui.W / 2f + 12, 230, Ui.W - Ui.SAFE_X - 24, 800, Brand.GREEN);
             ui.wrap(c, two[0].toUpperCase(), (Ui.SAFE_X + 24 + Ui.W / 2f - 12) / 2, 470, 720, 70, 86, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
             ui.wrap(c, two[1].toUpperCase(), (Ui.W / 2f + 12 + Ui.W - Ui.SAFE_X - 24) / 2, 470, 720, 70, 86, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
+            Games.chip(c, ui, bank[order[pos]], Ui.SAFE_X + 54, 270);
             ui.p.setStyle(Paint.Style.FILL);
             ui.p.setColor(Brand.INK);
             c.drawCircle(Ui.W / 2f, 515, 62, ui.p);
@@ -390,14 +396,15 @@ final class MoreGames {
     // ---------------------------------------------------------------- Truth or Dare
     static final class TruthDare implements Games.Game {
         final int players;
+        final String[] truthBank = Banks.truths(), dareBank = Banks.dares();
         final int[] truths, dares;
         int tp, dp, turn, state; // 0 choose, 1 shown
         boolean truth;
 
         TruthDare(int players, Random rng) {
             this.players = players;
-            truths = shuffled(Prompts2.TRUTH.length, rng);
-            dares = shuffled(Prompts2.DARE.length, rng);
+            truths = shuffled(truthBank.length, rng);
+            dares = shuffled(dareBank.length, rng);
         }
 
         public boolean key(int k, long now) {
@@ -424,10 +431,12 @@ final class MoreGames {
                 ui.caps(c, "RIGHT", (Ui.W / 2f + 12 + Ui.W - Ui.SAFE_X - 24) / 2, 680, 30, Brand.YELLOW, 8, Paint.Align.CENTER);
                 return;
             }
-            String t = truth ? Prompts2.TRUTH[truths[tp]] : Prompts2.DARE[dares[dp]];
+            String raw = truth ? truthBank[truths[tp]] : dareBank[dares[dp]];
+            String t = Banks.text(raw);
             ui.rect(c, 240, 250, Ui.W - 240, 850, Brand.PANEL);
             ui.frame(c, 240, 250, Ui.W - 240, 850, truth ? Brand.PURPLE : Brand.GREEN, 10);
             ui.caps(c, truth ? "TRUTH" : "DARE", Ui.W / 2f, 340, 34, Brand.YELLOW, 10, Paint.Align.CENTER);
+            Games.chip(c, ui, raw, 280, 296);
             ui.wrap(c, t, Ui.W / 2f, 520, 1300, 78, 106, Brand.PAPER, ui.bold, Paint.Align.CENTER);
             ui.caps(c, "DO IT OR DRINK 3 SIPS", Ui.W / 2f, 790, 30, Brand.GOLD, 7, Paint.Align.CENTER);
         }
@@ -445,7 +454,9 @@ final class MoreGames {
         long start;
         static final long LIMIT = 60000;
 
-        BackToTv(int players, Random rng) { this.players = players; order = shuffled(Prompts2.CHARADES.length, rng); }
+        final String[] bank = Banks.charades();
+
+        BackToTv(int players, Random rng) { this.players = players; order = shuffled(bank.length, rng); }
 
         public boolean key(int k, long now) {
             tick(now);
@@ -479,7 +490,8 @@ final class MoreGames {
             float left = Math.max(0f, 1f - (now - start) / (float) LIMIT);
             ui.rect(c, Ui.SAFE_X + 24, 200, Ui.W - Ui.SAFE_X - 24, 232, Brand.SELECTED);
             ui.rect(c, Ui.SAFE_X + 24, 200, Ui.SAFE_X + 24 + (Ui.W - 2 * Ui.SAFE_X - 48) * left, 232, left < 0.25f ? RED : Brand.YELLOW);
-            ui.text(c, Prompts2.CHARADES[order[pos]].toUpperCase(), Ui.W / 2f, 600, 190, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
+            Games.chip(c, ui, bank[order[pos]], Ui.SAFE_X + 54, 296);
+            ui.wrap(c, Banks.text(bank[order[pos]]).toUpperCase(), Ui.W / 2f, 600, 1500, 120, 150, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
             ui.caps(c, "DESCRIBE IT. DO NOT SAY IT.", Ui.W / 2f, 720, 30, Brand.GOLD, 8, Paint.Align.CENTER);
             ui.text(c, String.valueOf(right), Ui.SAFE_X + 80, 930, 100, Brand.YELLOW, Brand.BLOCK, Paint.Align.LEFT);
             ui.caps(c, "RIGHT", Ui.SAFE_X + 170, 930, 26, Brand.GOLD, 6, Paint.Align.LEFT);

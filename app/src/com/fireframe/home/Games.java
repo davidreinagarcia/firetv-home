@@ -9,7 +9,7 @@ final class Games {
     static final String[] NAMES = {"King's Cup", "Ride the Bus", "Never Have I Ever", "Most Likely To", "Wheel of Sips",
         "Fuck the DealerS", "Three Man", "Perfect Ten", "Time Bomb", "Categories", "Would You Rather", "Truth or Dare",
         "Back to the TV", "Heads or Tails", "Derby", "Roulette", "Slot Machine", "Russian Roulette", "Blackjack",
-        "Spin the Bottle", "Lucky Seven", "Calendario Azteca"};
+        "Spin the Bottle", "Lucky Seven", "Calendario Azteca", "Confess or Chug"};
     static final String[] BLURBS = {
         "Draw a card, follow the rule. The fourth King drinks the cup.",
         "Four guesses in a row. Miss one and you drink.",
@@ -32,7 +32,8 @@ final class Games {
         "Beat the TV dealer to 21.",
         "Spin it. Wherever it points drinks.",
         "Under, over or exactly seven.",
-        "Red or black, one card at a time. Miss and drink what is face up."};
+        "Red or black, one card at a time. Miss and drink what is face up.",
+        "Say it out loud, or drink. Anything goes."};
 
     static final int DEALERS = 5; // Fuck the DealerS: its row and card in the menu get the felt and the pixel dollar
     static final int AZTEC = 21; // the Mexican one: its row in the list gets the flag
@@ -48,8 +49,8 @@ final class Games {
         switch (index) {
             case 0: return new Kings(players, rng);
             case 1: return new Bus(players, rng);
-            case 2: return new Deck("NEVER HAVE I EVER", Prompts.NEVER, players, rng, false);
-            case 3: return new Deck("MOST LIKELY TO", Prompts.LIKELY, players, rng, true);
+            case 2: return new Deck("NEVER HAVE I EVER", Banks.never(), players, rng, false, "IF YOU HAVE, DRINK");
+            case 3: return new Deck("MOST LIKELY TO", Banks.likely(), players, rng, true, "");
             case 4: return new Wheel(players, rng);
             case 5: return new Dealers(players, rng);
             case 6: return new MoreGames.Three(players, rng);
@@ -67,7 +68,43 @@ final class Games {
             case 18: return new ChanceGames.Blackjack(players, rng);
             case 19: return new ChanceGames.Bottle(players, rng);
             case 20: return new ChanceGames.Seven(players, rng);
+            case 22: return new Deck("CONFESS OR CHUG", Banks.confess(), players, rng, false, "SAY IT OUT LOUD OR CHUG");
             default: return new AztecCalendar(players, rng);
+        }
+    }
+
+    static final int[] LEVEL_COL = {0xff3fae5a, 0xfff28c28, 0xffd7263d};
+
+    // One little flame, point up, centred on x, with its base at y.
+    private static void flame(Canvas c, Ui ui, float x, float y, float h, int col) {
+        Path p = new Path();
+        p.moveTo(x, y - h);
+        p.cubicTo(x + h * .15f, y - h * .62f, x + h * .46f, y - h * .5f, x + h * .42f, y - h * .2f);
+        p.cubicTo(x + h * .4f, y + h * .08f, x + h * .18f, y + h * .12f, x, y + h * .12f);
+        p.cubicTo(x - h * .18f, y + h * .12f, x - h * .4f, y + h * .08f, x - h * .42f, y - h * .2f);
+        p.cubicTo(x - h * .4f, y - h * .42f, x - h * .22f, y - h * .45f, x - h * .12f, y - h * .62f);
+        p.cubicTo(x - h * .06f, y - h * .74f, x - h * .02f, y - h * .86f, x, y - h);
+        p.close();
+        ui.p.setStyle(Paint.Style.FILL);
+        ui.p.setColor(col);
+        c.drawPath(p, ui.p);
+    }
+
+    // The level tag of a card, top left: one, two or three flames and the level, in the colour of the heat. A card
+    // that sets people in the room against each other also wears a ROOM tag.
+    static void chip(Canvas c, Ui ui, String entry, float x, float y) {
+        int l = Banks.lvl(entry);
+        String t = Banks.LEVELS[l];
+        float tw = ui.capsWidth(t, 24, 6), fw = 30 * (l + 1) + 6;
+        float w = fw + tw + 44;
+        ui.rect(c, x, y - 22, x + w, y + 30, 0xff1b0e2b);
+        ui.frame(c, x, y - 22, x + w, y + 30, LEVEL_COL[l], 4);
+        for (int i = 0; i <= l; i++) flame(c, ui, x + 26 + i * 30, y + 22, 40, LEVEL_COL[l]);
+        ui.caps(c, t, x + fw + 24, y + 12, 24, Brand.PAPER, 6, Paint.Align.LEFT);
+        if (Banks.room(entry)) {
+            float w2 = ui.capsWidth("ROOM", 24, 6) + 36, x2 = x + w + 14;
+            ui.rect(c, x2, y - 22, x2 + w2, y + 30, Brand.PAPER);
+            ui.caps(c, "ROOM", x2 + w2 / 2, y + 12, 24, Brand.INK, 6, Paint.Align.CENTER);
         }
     }
 
@@ -233,11 +270,12 @@ final class Games {
         final int[] order;
         final int players;
         final boolean countdown;
+        final String caption;
         int pos = -1, turn = -1;
         long countFrom;
 
-        Deck(String title, String[] items, int players, Random rng, boolean countdown) {
-            this.title = title; this.items = items; this.players = players; this.countdown = countdown;
+        Deck(String title, String[] items, int players, Random rng, boolean countdown, String caption) {
+            this.title = title; this.items = items; this.players = players; this.countdown = countdown; this.caption = caption;
             order = new int[items.length];
             for (int i = 0; i < order.length; i++) order[i] = i;
             for (int i = order.length - 1; i > 0; i--) {
@@ -263,15 +301,18 @@ final class Games {
                 ui.text(c, "Press OK for the first card", Ui.W / 2f, 560, 80, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
                 return;
             }
-            String t = items[order[pos]];
+            String raw = items[order[pos]];
+            String t = Banks.text(raw);
+            chip(c, ui, raw, 280, 296);
             if (countdown) {
                 long e = now - countFrom;
                 ui.wrap(c, t, Ui.W / 2f, 460, 1300, 74, 100, Brand.PAPER, ui.bold, Paint.Align.CENTER);
                 String big = e < 1000 ? "3" : e < 2000 ? "2" : e < 3000 ? "1" : "POINT";
                 ui.text(c, big, Ui.W / 2f, 790, e < 3000 ? 150 : 120, e < 3000 ? Brand.GOLD : Brand.YELLOW, Brand.BLOCK, Paint.Align.CENTER);
             } else {
-                ui.wrap(c, t, Ui.W / 2f, 520, 1300, 82, 112, Brand.PAPER, ui.bold, Paint.Align.CENTER);
-                ui.caps(c, "IF YOU HAVE, DRINK", Ui.W / 2f, 790, 34, Brand.GOLD, 6, Paint.Align.CENTER);
+                boolean longer = t.length() > 62;
+                ui.wrap(c, t, Ui.W / 2f, longer ? 480 : 520, 1360, longer ? 68 : 82, longer ? 90 : 112, Brand.PAPER, ui.bold, Paint.Align.CENTER);
+                ui.caps(c, caption, Ui.W / 2f, 790, 34, Brand.GOLD, 6, Paint.Align.CENTER);
             }
             ui.caps(c, (pos + 1) + " OF " + items.length, Ui.W - 280, 826, 24, Brand.GOLD, 5, Paint.Align.RIGHT);
         }

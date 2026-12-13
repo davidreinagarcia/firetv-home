@@ -64,6 +64,17 @@
             android:taskAffinity="com.fireframe.home.idle" android:launchMode="singleTask"
             android:screenOrientation="landscape" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+        <activity android:name=".MoviesActivity" android:label="Movies" android:exported="true"
+            android:taskAffinity="com.fireframe.home.movies" android:launchMode="singleTask"
+            android:banner="@drawable/banner" android:screenOrientation="landscape"
+            android:windowSoftInputMode="stateHidden|adjustNothing"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity android:name=".GamesActivity" android:label="Game Night" android:exported="true"
             android:taskAffinity="com.fireframe.home.games" android:launchMode="singleTask"
             android:banner="@drawable/banner" android:screenOrientation="landscape"

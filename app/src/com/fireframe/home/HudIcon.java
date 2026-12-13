@@ -63,6 +63,14 @@ final class HudIcon extends View {
             for (float[] d : new float[][] {{.3f, .3f}, {.7f, .3f}, {.5f, .5f}, {.3f, .7f}, {.7f, .7f}})
                 c.drawCircle(w * d[0], h * d[1], w * 0.045f, line);
             line.setStyle(Paint.Style.STROKE);
+        } else if (kind == QuickMenu.HUD_MOVIES) { // Movies: a clapperboard
+            box.set(w * 0.14f, h * 0.36f, w * 0.86f, h * 0.84f);
+            c.drawRoundRect(box, s.px(5), s.px(5), line);
+            Path top = new Path();
+            top.moveTo(w * 0.14f, h * 0.36f); top.lineTo(w * 0.2f, h * 0.16f); top.lineTo(w * 0.86f, h * 0.24f); top.lineTo(w * 0.86f, h * 0.36f);
+            c.drawPath(top, line);
+            for (float sx : new float[] {.34f, .52f, .7f}) c.drawLine(w * sx, h * 0.36f, w * (sx - .1f), h * 0.19f + (sx - .34f) * .12f * h, line);
+            c.drawLine(w * 0.14f, h * 0.5f, w * 0.86f, h * 0.5f, line);
         } else if (kind == QuickMenu.HUD_PARTY) { // Party Mode: equalizer bars
             float[] top = {.5f, .2f, .38f, .12f, .44f};
             for (int i = 0; i < top.length; i++) {

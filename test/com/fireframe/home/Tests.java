@@ -273,6 +273,51 @@ public class Tests {
         check("every hour is day or night, never both ends open",
                 java.util.stream.IntStream.range(0, 24).filter(h -> NightMath.inWindow(h, 22, 6)).count() == 8);
 
+        // MovieMath (the movie screens)
+        check("eta in minutes", MovieMath.eta("00:12:34").equals("12 MIN LEFT"));
+        check("eta in hours", MovieMath.eta("01:05:00").equals("1H 05M LEFT"));
+        check("eta with days", MovieMath.eta("1.02:00:00").equals("26H 00M LEFT"));
+        check("eta in seconds", MovieMath.eta("00:00:30").equals("30 SEC LEFT") && MovieMath.eta("00:00:02").equals("ALMOST DONE"));
+        check("eta of nothing", MovieMath.eta(null).isEmpty() && MovieMath.eta("soon").isEmpty());
+        check("sizes", MovieMath.gb(6442450944L).equals("6.0 GB") && MovieMath.gb(524288000L).equals("500 MB") && MovieMath.gb(0).equals("0 GB"));
+        check("runtime", MovieMath.runtime(155).equals("2H 35M") && MovieMath.runtime(120).equals("2H 00M") && MovieMath.runtime(45).equals("45M") && MovieMath.runtime(0).isEmpty());
+        check("percent clamps", MovieMath.percent(.426f) == 43 && MovieMath.percent(-1) == 0 && MovieMath.percent(7) == 100);
+        check("base url", MovieMath.baseUrl("tv.example.com/").equals("https://tv.example.com") && MovieMath.baseUrl(" http://a.b ").equals("http://a.b") && MovieMath.baseUrl("").isEmpty());
+        check("eyebrow", MovieMath.eyebrow("downloading", "Bluray-1080p", true).equals("DOWNLOADING   1080P   ES+EN") && MovieMath.eyebrow("searching", "", false).equals("LOOKING FOR A GOOD COPY") && MovieMath.eyebrow("done", "", false).equals("READY TO WATCH"));
+
+        // Banks (the spicy questions)
+        String[][] all = {BankNever.RAW, BankLikely.RAW, BankRather.RAW, BankTruth.TRUTH, BankTruth.DARE, BankWords.CATEGORIES, BankWords.CHARADES, BankConfess.RAW};
+        boolean tagsOk = true, noDash = true, noDupes = true, rather2 = true;
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (String[] bank : all) {
+            for (String e : bank) {
+                int bar = e.indexOf('|');
+                if (bar < 1 || bar > 2 || "MSU".indexOf(e.charAt(0)) < 0 || (bar == 2 && e.charAt(1) != 'R')) tagsOk = false;
+                if (e.indexOf('\u2014') >= 0 || e.indexOf('\u2013') >= 0 || e.contains(" - ") || e.contains("--")) noDash = false;
+                if (!seen.add(e.toLowerCase())) { noDupes = false; System.out.println("duplicate: " + e); }
+            }
+        }
+        for (String e : BankRather.RAW) if (Banks.text(e).split("\\|").length != 2) { rather2 = false; System.out.println("rather needs two options: " + e); }
+        check("every bank entry has a valid tag", tagsOk);
+        check("no dashes in the banks", noDash);
+        check("no duplicate cards in the banks", noDupes);
+        check("every would you rather has exactly two options", rather2);
+        check("tag levels parse", Banks.lvl("M|x") == 0 && Banks.lvl("S|x") == 1 && Banks.lvl("U|x") == 2 && Banks.lvl("UR|x") == 2);
+        check("the room tag parses", Banks.room("SR|x") && !Banks.room("S|x") && Banks.text("SR|hello").equals("hello"));
+        for (int lv = 0; lv < 3; lv++) {
+            int ok = 0;
+            for (String[] bank : all) for (String e : Banks.pick(bank, lv)) if (Banks.lvl(e) <= lv) ok++;
+            int want = 0;
+            for (String[] bank : all) for (String e : bank) if (Banks.lvl(e) <= lv) want++;
+            check("level " + lv + " keeps only its own cards", ok == want);
+        }
+        Banks.level = 0;
+        check("mild keeps the old cards and some new ones", Banks.never().length > Prompts.NEVER.length && Banks.never().length < Banks.pick(Banks.join(Banks.mild(Prompts.NEVER), BankNever.RAW), 2).length);
+        Banks.level = 2;
+        check("unhinged has plenty to play", Banks.never().length >= 200 && Banks.likely().length >= 180 && Banks.rather().length >= 120 && Banks.confess().length >= 100);
+        Banks.level = 0;
+        check("confess or chug has a mild level too", Banks.confess().length >= 5);
+
         if (failed > 0) { System.out.println(failed + " failed"); System.exit(1); }
         System.out.println("All checks passed");
     }

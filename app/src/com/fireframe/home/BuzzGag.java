@@ -7,12 +7,12 @@ import android.os.SystemClock;
 import android.view.View;
 import java.util.Random;
 
-// A gag on the home screen. Every five minutes there is a seventy percent chance that Buzz walks along the
+// A gag on the home screen. Thirty seconds after landing there is a fifty percent chance (then seventy five after
+// every miss, one roll a minute) that Buzz walks along the
 // bottom of the banner, stops under the T of TECH, takes it, and leaves by the other side. Ten seconds later
 // a crane lowers the T back into its place. Nothing here takes focus or keys: it is only drawn, over the banner
 // and under the menus.
 final class BuzzGag extends View {
-    static final long ROLL = 5 * 60 * 1000L;
     static final float FEET = 654, HEIGHT = 214;      // where he stands, and how tall he is, in the 1920 by 1080 canvas
     static final float SPEED = 170, RAMP = 0.4f;     // pixels a second, seconds to get up to speed or stop
     static final float STRIDE = 52;                  // one step, in pixels
@@ -46,24 +46,43 @@ final class BuzzGag extends View {
 
     // ---- when it happens ----
 
-    private long rollMs = ROLL;
-    private float chance = .7f; // chance that a roll starts the gag
+    // Landing on the home screen: the first roll comes after 30 s at 50 percent. A miss raises the next roll to
+    // 75 percent, a minute later, and it stays there until Buzz shows up. After he shows up and the gag is over,
+    // wait a minute and go back to 50 percent.
+    private long firstMs = 30000, nextMs = 60000;
+    private float pFirst = .5f, pAfterMiss = .75f;
+    private float chance = pFirst;
 
     private final Runnable roll = new Runnable() {
         @Override public void run() {
-            postDelayed(this, rollMs);
-            boolean can = canRun(), hit = rng.nextFloat() < chance;
-            android.util.Log.i("FFBuzz", "roll every " + rollMs / 1000 + "s, chance " + Math.round(chance * 100) + "%: can=" + can + " hit=" + hit);
-            if (can && hit) start(rng.nextBoolean() ? 1 : -1);
+            if (!canRun()) { // a menu, a move or another app is in the way: try again soon, the roll is not spent
+                postDelayed(this, 5000);
+                return;
+            }
+            boolean hit = rng.nextFloat() < chance;
+            android.util.Log.i("FFBuzz", "roll at " + Math.round(chance * 100) + "%: hit=" + hit);
+            if (hit) {
+                chance = pFirst; // the next roll is scheduled when the gag ends
+                start(rng.nextBoolean() ? 1 : -1);
+            } else {
+                chance = pAfterMiss;
+                postDelayed(this, nextMs);
+            }
         }
     };
 
-    // From adb, to try the trigger without waiting: --el buzzroll 12000 --ef buzzchance 1 (milliseconds between rolls, chance from 0 to 1).
-    void configure(long ms, float p) {
-        rollMs = Math.max(1000, ms);
-        chance = Math.max(0f, Math.min(1f, p));
+    // Back at the start: 30 s, then a fifty fifty roll.
+    private void restart() {
         removeCallbacks(roll);
-        postDelayed(roll, rollMs);
+        chance = pFirst;
+        postDelayed(roll, firstMs);
+    }
+
+    // From adb, to try the trigger without waiting: --el buzzroll 12000 --ef buzzchance 1 (milliseconds before the first roll and between rolls, chance from 0 to 1).
+    void configure(long ms, float p) {
+        firstMs = nextMs = Math.max(1000, ms);
+        pFirst = pAfterMiss = Math.max(0f, Math.min(1f, p));
+        restart();
     }
 
     private boolean canRun() {
@@ -73,7 +92,7 @@ final class BuzzGag extends View {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        postDelayed(roll, rollMs);
+        restart();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -85,7 +104,10 @@ final class BuzzGag extends View {
     // Leaving the home screen mid-gag must never leave the T missing.
     @Override protected void onWindowVisibilityChanged(int v) {
         super.onWindowVisibilityChanged(v);
-        if (v != VISIBLE) reset();
+        if (v != VISIBLE) {
+            reset();
+            removeCallbacks(roll);
+        } else restart(); // landing on the home screen again
     }
 
     private void reset() {
@@ -287,6 +309,8 @@ final class BuzzGag extends View {
             lift = (float) Math.pow(Math.min(1f, r / (float) RETRACT), 2) * (hookY + 260);
             if (r >= RETRACT) {
                 state = 0;
+                removeCallbacks(roll);
+                postDelayed(roll, nextMs); // a minute after the gag, at 50 percent again
                 return;
             }
         }

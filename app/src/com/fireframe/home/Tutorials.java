@@ -112,6 +112,9 @@ final class Tutorials {
                 s("Everybody in a circle", "The players sit around the bottle in the order shown on screen.", OK, BOTTLE),
                 s("Spin it", "Press OK. The bottle spins and slows to a stop.", OK, BOTTLE),
                 s("It points, they drink", "Whoever the neck points at drinks, or takes a dare if the group has one ready.", OK, GLASS)};
+            case 22: return new Slide[] {
+                s("Read the card", "Press OK. Every card has a heat tag, from one flame to three. A ROOM tag means it is about someone sitting here.", OK, TEXT, "Name the person you would hook up with."),
+                s("Say it, or chug", "Answer out loud in front of everyone. If you won't, drink instead.", OK, GLASS)};
             case 21: return new Slide[] {
                 s("Rings of cards", "Six cards sit in a row in the middle and the rest of the deck circles them, face down. The middle is worth a shot, the next ring 2 sips, every other ring 1 sip.", OK, AZTEC, "zones"),
                 s("Pick any card", "Move round the table with the arrows. OK picks the card that is lit up.", UP | DOWN | LEFT | RIGHT | OK, AZTEC, "pick"),
