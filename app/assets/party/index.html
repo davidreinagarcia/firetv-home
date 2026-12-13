@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{position:absolute;left:0;top:0;width:100vw;height:100vh;display:none}</style>
+</head><body><canvas id="mc"></canvas><canvas id="sc"></canvas>
+<script src="butterchurn.min.js"></script>
+<script src="presets.min.js"></script>
+<script>
+// Two engines share this page. Mode 0 is Butterchurn (MIT), a WebGL port of MilkDrop. Modes 1 to 4
+// are GLSL shaders written for FireFrame. Both are driven by what FireFrame hears through the FF bridge,
+// which hands over one line per frame: "beats,power,level,bass,mid,high,rgb x3,spectrum x24|wave".
+(function () {
+  var mode = 0, running = true, last = performance.now();
+  var mc = document.getElementById("mc"), sc = document.getElementById("sc");
+
+  // ---------- audio features ----------
+  var F = { beats: 0, power: 0, level: 0, bass: 0, mid: 0, high: 0, col: [[1,.8,.2],[.4,.1,.6],[0,.5,.3]], spec: new Float32Array(24) };
+  var kick = 0, bassS = 0, midS = 0, highS = 0, flow = 0, lvS = 0, lastBeats = -1, specPeak = .15, wave = "";
+  function pull() {
+    var s = "";
+    try { s = FF.frame(); } catch (e) { return; }
+    var bar = s.indexOf("|");
+    var p = (bar < 0 ? s : s.substring(0, bar)).split(",");
+    wave = bar < 0 ? "" : s.substring(bar + 1);
+    if (p.length < 6 + 9 + 24) return;
+    F.beats = +p[0]; F.power = +p[1]; F.level = +p[2]; F.bass = +p[3]; F.mid = +p[4]; F.high = +p[5];
+    for (var i = 0; i < 3; i++) F.col[i] = [+p[6 + i * 3], +p[7 + i * 3], +p[8 + i * 3]];
+    var pk = 0.02;
+    for (var k = 0; k < 24; k++) { F.spec[k] = +p[15 + k]; if (F.spec[k] > pk) pk = F.spec[k]; }
+    specPeak = Math.max(pk, specPeak * 0.995);
+  }
+  function smooth(dt) {
+    if (lastBeats >= 0 && F.beats !== lastBeats) kick = Math.max(kick, 0.4 + 0.6 * F.power);
+    lastBeats = F.beats;
+    kick *= Math.exp(-dt * 5.5);
+    bassS += (F.bass - bassS) * (F.bass > bassS ? 0.6 : 0.1);
+    midS += (F.mid - midS) * (F.mid > midS ? 0.5 : 0.1);
+    highS += (F.high - highS) * (F.high > highS ? 0.5 : 0.12);
+    lvS += (F.level / 0.3 - lvS) * 0.2;
+    // travel speed follows how heavy the music is, never jumping backwards
+    flow += dt * (0.18 + 2.4 * bassS * bassS + 0.8 * kick);
+  }
+
+  // ---------- Butterchurn ----------
+  var B = window.butterchurn.default || window.butterchurn;
+  var P = window.butterchurnPresets.default || window.butterchurnPresets;
+  var presets = P.getPresets(), names = Object.keys(presets);
+  for (var i = names.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = names[i]; names[i] = names[j]; names[j] = t; }
+  var W = 960, H = 540, idx = 0, lastSwitch = 0, viz = null;
+  var L = new Uint8Array(1024), R = new Uint8Array(1024), M = new Uint8Array(1024);
+  function initMilk() {
+    if (viz) return;
+    mc.width = W; mc.height = H;
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    viz = B.createVisualizer(ctx, mc, { width: W, height: H, pixelRatio: 1, textureRatio: 1 });
+    load(0, 0);
+  }
+  function load(step, blend) {
+    idx = (idx + step + names.length) % names.length;
+    viz.loadPreset(presets[names[idx]], blend);
+    lastSwitch = performance.now();
+    try { FF.preset(names[idx]); } catch (e) { }
+  }
+  window.nextPreset = function (d) { if (mode === 0 && viz) load(d, 1.5); };
+  function drawMilk(now, dt) {
+    if (wave.length >= 2732) {
+      var b = atob(wave);
+      for (var k = 0; k < 1024; k++) { L[k] = b.charCodeAt(k); R[k] = b.charCodeAt(1024 + k); M[k] = (L[k] + R[k]) >> 1; }
+    } else { L.fill(128); R.fill(128); M.fill(128); }
+    viz.render({ audioLevels: { timeByteArray: M, timeByteArrayL: L, timeByteArrayR: R }, elapsedTime: Math.min(0.1, dt) });
+    if (now - lastSwitch > 32000) load(1, 2.7);
+  }
+
+  // ---------- shaders ----------
+  var HEAD = "precision highp float;uniform vec2 uRes;uniform float uTime,uBass,uMid,uTreb,uKick,uFlow,uLevel;uniform vec3 c0,c1,c2;uniform sampler2D uSpec;" +
+    "float spec(float x){return texture2D(uSpec,vec2(clamp(x,0.,1.),.5)).r;}" +
+    "vec3 pal(float t){t=fract(t)*3.;if(t<1.)return mix(c0,c1,smoothstep(0.,1.,t));if(t<2.)return mix(c1,c2,smoothstep(0.,1.,t-1.));return mix(c2,c0,smoothstep(0.,1.,t-2.));}";
+  var SHADERS = [
+    null,
+    // 1 TUNNEL: a ribbed tunnel, each slice of the wall lit by one part of the spectrum, the whole thing punching on beats
+    "void main(){vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float a=atan(p.y,p.x)/6.28318+.5;float am=abs(a*2.-1.);float r=length(p);" +
+    "r*=1.-.22*uKick;float z=.45/max(r,.002);float depth=z+uFlow;" +
+    "float k=floor(a*32.)/32.;float s=spec(abs(k*2.-1.)*.85);" +
+    "float rib=pow(abs(sin(depth*3.14159)),6.);float seam=smoothstep(.04,.0,abs(fract(a*32.)-.5)-.44);" +
+    "vec3 col=pal(depth*.06+am*.5)*(.08+rib*(.4+s*2.6)+seam*.3);" +
+    "col*=smoothstep(.0,.3,r);col+=pal(uTime*.05)*exp(-r*5.)*(.25+uKick*1.6+uBass*.6);" +
+    "col*=.75+.5*uKick;gl_FragColor=vec4(col,1.);}",
+    // 2 FRACTAL: a folded kaleidoscope that breathes with the mids and opens up on the beat
+    "void main(){vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float a=atan(p.y,p.x),r=length(p);float sg=6.28318/7.;" +
+    "a=mod(a+uFlow*.12,sg);a=abs(a-sg*.5);vec2 q=r*vec2(cos(a),sin(a))*(1.-.3*uKick+.2*uBass);" +
+    "vec2 z=q*2.4+vec2(uFlow*.05,0.);float acc=0.;for(int i=0;i<6;i++){z=abs(z)/(dot(z,z)+.05)-vec2(.85+uMid*.2,.6+uBass*.15);acc+=exp(-length(z)*2.4);}" +
+    "float g=1.-exp(-acc*.55);vec3 col=pal(acc*.12+uFlow*.04+r)*g*(.35+uLevel*.5+uKick*.9);" +
+    "col+=pal(.5+uTime*.03)*exp(-r*5.)*(.1+uKick*.8);gl_FragColor=vec4(col,1.);}",
+    // 3 SYNTHWAVE: striped sun, spectrum mountains on the horizon, a grid rushing at you at the speed of the bass
+    "void main(){vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float hz=-.04;vec3 col;" +
+    "if(p.y>hz){float t=smoothstep(hz,.55,p.y);vec3 sky=mix(c1*.85,c0*.12,t);vec2 s=p-vec2(0.,.22);float d=length(s);float rad=.3+.05*uKick+.02*uBass;" +
+    "float sun=smoothstep(rad,rad-.012,d);float band=step(.5,fract(s.y*(14.+8.*uMid)+uFlow*.2));float cut=(s.y>0.?1.:band);" +
+    "vec3 sc=mix(c2,c0,clamp((s.y+rad)/(2.*rad),0.,1.));col=sky+sc*sun*cut*1.2+c0*exp(-d*3.)*(.25+uKick*.6);" +
+    "float xx=(p.x/(uRes.x/uRes.y)+.5);float h=spec(abs(xx*2.-1.)*.9)*.32+.01;" +
+    "if(p.y<hz+h){float m=smoothstep(hz+h,hz+h-.015,p.y);col=mix(col,pal(xx)*.9+vec3(.05),m);}}" +
+    "else{float z=.12/(hz-p.y);vec2 g=vec2(p.x*z*3.,z*2.+uFlow*1.4);vec2 f=abs(fract(g)-.5);float line=max(smoothstep(.46,.5,f.x),smoothstep(.46,.5,f.y));" +
+    "line*=exp(-z*.08);col=mix(c2*.05,pal(z*.04+uTime*.03),line*(.7+uKick*1.2));col+=c1*.35*exp(-(hz-p.y)*14.)*(.5+uBass);}" +
+    "col*=.85+.4*uKick;gl_FragColor=vec4(col,1.);}",
+    // 4 SPECTRUM: a ring of bars, mirrored, with glow and a core that flashes on the kick
+    "void main(){vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float r=length(p);float a=atan(p.y,p.x)/6.28318+.5+uFlow*.01;" +
+    "float m=abs(fract(a)*2.-1.);float seg=floor(m*48.)/48.;float s=spec(seg*.95);float R0=.2+.06*uBass+.07*uKick;" +
+    "float bar=smoothstep(.012,.0,abs(fract(m*48.)-.5)-.36);float L=s*.34;" +
+    "float inside=step(R0,r)*step(r,R0+L);vec3 col=vec3(0.);col+=pal(a*2.+uFlow*.05)*inside*bar*1.7;" +
+    "col+=pal(a*2.)*exp(-abs(r-R0)*22.)*(.25+s);col+=pal(uTime*.05)*exp(-r*7.)*(.2+uKick*2.);" +
+    "float rg=smoothstep(.01,.0,abs(r-(R0+.5*L+.18+.05*uKick))-.002);col+=c1*rg*.5;gl_FragColor=vec4(col+vec3(.02)*c2,1.);}"
+  ];
+  var gl = null, prog = [], loc = [], specTex = null, buf = new Uint8Array(64), vb = null;
+  function mk(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.log("FFSHADER " + gl.getShaderInfoLog(s)); return null; } return s; }
+  function initSh() {
+    if (gl) return;
+    sc.width = 960; sc.height = 540;
+    gl = sc.getContext("webgl", { antialias: false, alpha: false });
+    var vs = mk(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}");
+    for (var m = 1; m < SHADERS.length; m++) {
+      var p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, HEAD + SHADERS[m]));
+      gl.bindAttribLocation(p, 0, "a"); gl.linkProgram(p); prog[m] = p; loc[m] = {};
+      ["uRes", "uTime", "uBass", "uMid", "uTreb", "uKick", "uFlow", "uLevel", "c0", "c1", "c2", "uSpec"].forEach(function (n) { loc[m][n] = gl.getUniformLocation(p, n); });
+    }
+    vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    specTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, specTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  var specS = new Float32Array(64);
+  function drawSh(now) {
+    // 24 bands stretched to 64 texels, normalised by the recent loudest band, then squared so loud parts stand out
+    for (var i = 0; i < 64; i++) {
+      var x = i / 63 * 23, a = Math.floor(x), b = Math.min(23, a + 1), f = x - a;
+      var v = (F.spec[a] * (1 - f) + F.spec[b] * f) / specPeak;
+      v = v * v;
+      specS[i] += (v - specS[i]) * (v > specS[i] ? 0.7 : 0.14);
+      buf[i] = Math.max(0, Math.min(255, Math.round(specS[i] * 255)));
+    }
+    gl.bindTexture(gl.TEXTURE_2D, specTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 64, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, buf);
+    var p = prog[mode], l = loc[mode];
+    gl.useProgram(p); gl.viewport(0, 0, sc.width, sc.height);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(l.uRes, sc.width, sc.height); gl.uniform1f(l.uTime, now / 1000);
+    gl.uniform1f(l.uBass, bassS); gl.uniform1f(l.uMid, midS); gl.uniform1f(l.uTreb, highS);
+    gl.uniform1f(l.uKick, kick); gl.uniform1f(l.uFlow, flow); gl.uniform1f(l.uLevel, Math.min(1.5, lvS));
+    gl.uniform3fv(l.c0, F.col[0]); gl.uniform3fv(l.c1, F.col[1]); gl.uniform3fv(l.c2, F.col[2]);
+    gl.activeTexture(gl.TEXTURE0); gl.uniform1i(l.uSpec, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---------- loop ----------
+  var frames = 0, tFps = last, slow = 0;
+  var loopOn = false;
+  function frame(now) {
+    if (!running) { loopOn = false; return; }
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    pull(); smooth(dt);
+    if (mode === 0) drawMilk(now, dt); else drawSh(now);
+    frames++;
+    if (now - tFps > 3000) {
+      var fps = frames * 1000 / (now - tFps);
+      var msg = Math.round(fps) + " fps";
+      console.log("FFFPS " + msg + " mode " + mode); try { FF.fps(msg); } catch (e) { }
+      if (mode === 0 && fps < 24 && W > 480) { slow++; if (slow >= 2) { W = Math.round(W * .75); H = Math.round(H * .75); mc.width = W; mc.height = H; viz.setRendererSize(W, H); slow = 0; } } else slow = 0;
+      frames = 0; tFps = now;
+    }
+    requestAnimationFrame(frame);
+  }
+  window.setMode = function (m) {
+    mode = m;
+    if (m === 0) { initMilk(); mc.style.display = "block"; sc.style.display = "none"; }
+    else { initSh(); sc.style.display = "block"; mc.style.display = "none"; }
+  };
+  window.run = function (on) { running = on; if (on && !loopOn) { loopOn = true; last = performance.now(); requestAnimationFrame(frame); } };
+  window.setMode(0);
+  window.run(true);
+})();
+</script></body></html>

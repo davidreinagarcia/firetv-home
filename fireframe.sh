@@ -11,6 +11,8 @@
 #   ./fireframe.sh wallpaper <tv-ip> photo.jpg   use your own photo (or a folder of photos: a slideshow,
 #                                                add --slideshow 15 to change every 15 minutes)
 #   ./fireframe.sh weather   <tv-ip> "Berlin"    show the weather for a city ("off" turns it off)
+#   ./fireframe.sh party     <tv-ip> [wled-ip]   let Party Mode see what Spotify is playing (and open it); with a WLED
+#                                                light strip's address or "auto", the lights follow the music too
 #   ./fireframe.sh undo      <tv-ip> [--uninstall] turn everything back on (and remove FireFrame)
 #   ./fireframe.sh memory    <tv-ip>             free memory right now
 #   ./fireframe.sh restart   <tv-ip>             restart the TV and show the free memory before and after
@@ -21,7 +23,7 @@ cd "$(dirname "$0")"
 SELF=$(pwd)/$(basename "$0") # for the setup guide, which calls this script again
 
 CMD=$1; IP=$2
-[ -n "$CMD" ] && [ -n "$IP" ] || { sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[ -n "$CMD" ] && [ -n "$IP" ] || { sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 case "$IP" in *:*|emulator-*) ;; *) IP=$IP:5555 ;; esac
 
 PKG=com.fireframe.home
@@ -319,6 +321,24 @@ weather)
   echo "Weather for $city is set. Look under the clock in a few seconds. Off: ./fireframe.sh weather <tv-ip> off"
   ;;
 
+party)
+  connect
+  # Party Mode reads the playing song (and its cover) from the TV's media sessions, which Android only
+  # allows for an app with notification access. It needs the microphone permission to hear the beat.
+  tv pm grant $PKG android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
+  tv cmd notification allow_listener $PKG/$PKG.PartyListener >/dev/null 2>&1 || {
+    # older Fire OS has no such command: add it to the list of apps with notification access
+    cur=$(tv settings get secure enabled_notification_listeners)
+    case "$cur" in *PartyListener*) ;; null|"") tv settings put secure enabled_notification_listeners "$PKG/$PKG.PartyListener" ;;
+      *) tv settings put secure enabled_notification_listeners "$cur:$PKG/$PKG.PartyListener" ;; esac
+  }
+  wled=""
+  [ -n "$3" ] && wled="--es wled $(printf '%s' "$3" | tr -d "'\"\\\$\`")"
+  tv am start -W -n $PKG/.PartyActivity $wled >/dev/null 2>&1
+  echo "Party Mode is open. Start a song in Spotify (or any music app) and the screen follows it."
+  echo "The first time, the TV asks once to capture audio: choose Start now. Lights: ./fireframe.sh party <tv-ip> <wled-ip>"
+  ;;
+
 undo)
   connect
   list=$( { [ -f "$LOG" ] && cat "$LOG"; tv cat $TVLOG 2>/dev/null; } | sort -u)
@@ -346,5 +366,5 @@ memory) connect; memory ;;
 
 restart) connect; restart_tv ;;
 
-*) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+*) sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

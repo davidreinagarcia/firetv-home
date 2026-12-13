@@ -56,6 +56,19 @@ final class HudIcon extends View {
             line.setStyle(filled ? Paint.Style.FILL_AND_STROKE : Paint.Style.STROKE);
             c.drawPath(moon, line);
             line.setStyle(Paint.Style.STROKE);
+        } else if (kind == QuickMenu.HUD_GAMES) { // Game Night: a die showing five
+            box.set(w * 0.14f, h * 0.14f, w * 0.86f, h * 0.86f);
+            c.drawRoundRect(box, s.px(9), s.px(9), line);
+            line.setStyle(Paint.Style.FILL);
+            for (float[] d : new float[][] {{.3f, .3f}, {.7f, .3f}, {.5f, .5f}, {.3f, .7f}, {.7f, .7f}})
+                c.drawCircle(w * d[0], h * d[1], w * 0.045f, line);
+            line.setStyle(Paint.Style.STROKE);
+        } else if (kind == QuickMenu.HUD_PARTY) { // Party Mode: equalizer bars
+            float[] top = {.5f, .2f, .38f, .12f, .44f};
+            for (int i = 0; i < top.length; i++) {
+                float x = w * (.2f + .15f * i);
+                c.drawLine(x, h * .82f, x, h * top[i] + h * .02f, line);
+            }
         } else { // mirroring: a screen with waves reaching it
             box.set(w * 0.1f, h * 0.2f, w * 0.9f, h * 0.72f);
             c.drawRoundRect(box, s.px(6), s.px(6), line);

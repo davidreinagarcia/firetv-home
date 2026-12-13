@@ -68,8 +68,8 @@ final class SettingsPages {
         new Setting("temp", "Temperature", "auto", new String[] {"auto", "c", "f"}, new String[] {"Auto", "°C", "°F"}),
     };
     static final Setting[] BACKGROUND_SETTINGS = {
-        new Setting("bg_source", "Wallpaper source", "all", new String[] {"all", "builtin", "photos", "wiki", "nasa"},
-                new String[] {"All", "Built-in", "My photos", "Wikimedia daily", "NASA daily"}),
+        new Setting("bg_source", "Wallpaper source", "all", new String[] {"all", Brand.KEY, "builtin", "photos", "wiki", "nasa"},
+                new String[] {"All", "North Avenue", "Built-in photos", "My photos", "Wikimedia daily", "NASA daily"}),
         new Setting("slide", "Slideshow", "0", SLIDE_VALUES, new String[] {"Off", "1 min", "5 min", "15 min", "1 hour"}),
     };
     static final Setting[] NIGHT_SETTINGS = {
@@ -82,12 +82,12 @@ final class SettingsPages {
     static final Setting[] DOCK_SETTINGS = {
         new Setting("dock_size", "Dock size", "normal", new String[] {"normal", "compact"}, new String[] {"Normal", "Compact"}),
         new Setting("dock_fit", "Dynamic dock", "off", OFF_ON, OFF_ON_SHOWN),
-        new Setting("dock_style", "Dock style", "glass", new String[] {"glass", "tiles"}, new String[] {"Glass bar", "Separate tiles"}),
+        new Setting("dock_style", "Dock style", "glass", new String[] {"glass", "tiles"}, new String[] {"Solid bar", "Separate tiles"}),
         new Setting("icons", "App icons", "white", new String[] {"white", "color"}, new String[] {"White", "In colour"}),
         new Setting("down_apps", "Down opens all apps", "off", OFF_ON, OFF_ON_SHOWN),
         new Setting("labels", "Labels", "always", new String[] {"always", "focus", "never"}, new String[] {"Always", "Only when selected", "Never"}),
         new Setting("drawer_labels", "App names in the drawer", "on", new String[] {"on", "off"}, OFF_ON_SHOWN_REV),
-        new Setting("glass", "Glass", "normal", new String[] {"light", "normal", "dark"}, new String[] {"Light", "Normal", "Dark"}),
+        new Setting("glass", "Bar shade", "normal", new String[] {"light", "normal", "dark"}, new String[] {"Light", "Normal", "Dark"}),
         new Setting("recent", "Recently used apps", "on", new String[] {"on", "off"}, OFF_ON_SHOWN_REV),
         new Setting("hidden_apps_open", "Hidden apps", "", null, null), // not a value: OK opens the list (openSettingsPage)
     };
@@ -100,9 +100,10 @@ final class SettingsPages {
         new Setting("lang", "Language", "auto", new String[] {"auto", "en", "de"}, new String[] {"Auto", "English", "Deutsch"}),
         new Setting("clock", "Clock", "auto", new String[] {"auto", "12", "24"}, new String[] {"Auto", "12-hour", "24-hour"}),
         new Setting("clock_size", "Clock size", "normal", new String[] {"small", "normal", "large"}, new String[] {"Small", "Normal", "Large"}),
-        new Setting("date", "Date", "off", OFF_ON, OFF_ON_SHOWN),
+        new Setting("date", "Date", "on", OFF_ON, OFF_ON_SHOWN),
         new Setting("Weather", WEATHER_SETTINGS),
         new Setting("Background", BACKGROUND_SETTINGS),
+        new Setting("idle", "Idle screen", "5", new String[] {"0", "2", "5", "10", "20"}, new String[] {"Off", "2 min", "5 min", "10 min", "20 min"}),
         new Setting("Night mode", NIGHT_SETTINGS),
         new Setting("Dock and apps", DOCK_SETTINGS),
         new Setting("amazon_block", "Block Amazon home screen", "on", new String[] {"on", "off"}, OFF_ON_SHOWN_REV),
@@ -179,9 +180,7 @@ final class SettingsPages {
     void openSettingsPage(String titleText, final Setting[] rows, View anchor, boolean top) {
         FrameLayout layer = new FrameLayout(s.ctx);
         layer.addView(new GlassView(s, 0, 0xA6000000), new FrameLayout.LayoutParams(-1, -1));
-        final TextView title = new TextView(s.ctx);
-        s.style(title, 48, s.semibold);
-        layer.addView(title, s.at(140, 64, -2, -2));
+        final TextView title = s.pageTitle(layer, "OK  SELECT      BACK  RETURN");
 
         final List<Runnable> redraw = new ArrayList<>();
         final String titleKey = titleText;
@@ -190,11 +189,11 @@ final class SettingsPages {
         list.setOrientation(LinearLayout.VERTICAL);
         View first = null;
         for (final Setting st : rows) {
-            FrameLayout row = s.focusTile(24, 1.02f);
+            FrameLayout row = s.focusTile(24, 1f);
             final TextView label = new TextView(s.ctx), value = new TextView(s.ctx);
             s.style(label, 30, s.medium);
-            s.style(value, 30, s.medium);
-            value.setAlpha(0.75f);
+            s.style(value, 32, Chrome.COND_M);
+            value.setTextColor(Chrome.GOLD2);
             label.setPadding(s.px(32), 0, 0, 0);
             value.setPadding(0, 0, s.px(32), 0);
             row.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.CENTER_VERTICAL));
@@ -237,7 +236,7 @@ final class SettingsPages {
                     for (Runnable r : pageRedraws) r.run();
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s.px(1100), s.px(84));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s.px(1640), s.px(84));
             lp.bottomMargin = s.px(8);
             list.addView(row, lp);
             if (first == null) first = row;
@@ -254,7 +253,8 @@ final class SettingsPages {
         sv.setPadding(s.px(140), s.px(20), s.px(140), s.px(80));
         sv.addView(list);
         FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
-        slp.topMargin = s.px(170);
+        slp.topMargin = s.px(188);
+        slp.bottomMargin = s.px(132);
         layer.addView(sv, slp);
         s.openLayer(layer, anchor, first);
     }
@@ -309,10 +309,8 @@ final class SettingsPages {
         }
         final FrameLayout layer = new FrameLayout(s.ctx);
         layer.addView(new GlassView(s, 0, 0xCC000000), new FrameLayout.LayoutParams(-1, -1));
-        TextView title = new TextView(s.ctx);
-        s.style(title, 48, s.semibold);
+        TextView title = s.pageTitle(layer, "OK  SELECT      BACK  RETURN");
         title.setText(titleText);
-        layer.addView(title, s.at(140, 64, -2, -2));
 
         final EditText input = new EditText(s.ctx);
         s.style(input, 40, s.medium);
@@ -324,8 +322,8 @@ final class SettingsPages {
         input.setImeOptions(EditorInfo.IME_ACTION_DONE);
         input.setPadding(s.px(28), s.px(18), s.px(28), s.px(18));
         GradientDrawable box = new GradientDrawable();
-        box.setColor(0x33FFFFFF);
-        box.setCornerRadius(s.px(24));
+        box.setColor(Chrome.PURPLE3);
+        box.setStroke(s.px(3), Chrome.GOLD);
         input.setBackground(box);
         layer.addView(input, s.at(140, 190, 1100, 100));
 

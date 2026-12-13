@@ -35,6 +35,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        if (screen != null) screen.disarmIdle();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (screen == null) return; // finished in onCreate by the crash guard, see there

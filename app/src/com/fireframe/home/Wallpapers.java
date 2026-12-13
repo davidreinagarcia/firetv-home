@@ -3,7 +3,6 @@ package com.fireframe.home;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.view.View;
-import android.view.ViewGroup;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -15,9 +14,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-// The wallpaper: the photos and the picture of the day, the slideshow, and the blur behind the glass.
+// The wallpaper: photos, daily pictures and the slideshow.
 final class Wallpapers {
-    // Bundled wallpapers (assets/wallpapers) and the credit shown when one is picked.
+    // Bundled wallpapers (assets/wallpapers) and their credits.
     static final String[][] WALLPAPERS = {
         {"aurora", "Aurora over Antarctica  ·  ISS Expedition 40, NASA"},
         {"citylights", "City lights under an aurora  ·  ISS Expedition 58, NASA"},
@@ -29,14 +28,13 @@ final class Wallpapers {
     static final String PHOTO = "photo:"; // a photo from the slideshow folder, by file name
     static final String DAILY = "daily:"; // the picture of the day: "daily:wiki" or "daily:nasa"
 
-    Bitmap blur;
     String shownWallpaper;
     static int photoVersion; // bumped when fireframe.sh wallpaper sends a new photo
     int seenPhotoVersion;
 
-    // The wallpaper and its blur, shared by the app and the overlay so they're decoded once.
+    // The wallpaper, shared by the app and the overlay so they're decoded once.
     static String cachedKey;
-    static Bitmap cachedPhoto, cachedBlur;
+    static Bitmap cachedPhoto;
 
     final HomeScreen s;
 
@@ -107,6 +105,7 @@ final class Wallpapers {
     List<String> choices() {
         String src = s.prefs.getString("bg_source", "all");
         List<String> c = new ArrayList<>();
+        if (src.equals("all") || src.equals(Brand.KEY)) c.add(Brand.KEY);
         if (src.equals("all") || src.equals("photos")) {
             File f = customWallpaper();
             if (f != null && f.exists()) c.add(CUSTOM);
@@ -151,34 +150,38 @@ final class Wallpapers {
         String next = c.get((c.indexOf(s.prefs.getString("wallpaper", c.get(0))) + 1) % c.size());
         s.prefs.edit().putString("wallpaper", next).apply();
         showWallpaper(next);
-        String credit = L.t("Your photo");
-        for (String[] w : WALLPAPERS) if (w[0].equals(next)) credit = w[1];
-        if (next.startsWith(DAILY)) credit = s.prefs.getString("daily_credit_" + next.substring(DAILY.length()), next);
-        s.showCaption(credit);
     }
 
     // Decoding a photo takes a moment on a Fire TV Stick, so it happens off the UI thread.
     void showWallpaper(final String key) {
         shownWallpaper = key;
         seenPhotoVersion = photoVersion;
+        boolean campus = Brand.KEY.equals(key);
+        s.brand.setVisibility(campus ? View.VISIBLE : View.GONE);
+        s.clock.setTypeface(campus ? Chrome.COND : s.medium);
+        s.moveHint.setBackgroundColor(campus ? Brand.INK : android.graphics.Color.TRANSPARENT);
+        s.look.clockSize = 0;
+        s.look.applyClockSize();
+        if (campus) {
+            s.wallFade.animate().cancel();
+            s.wallFade.setImageDrawable(null);
+            s.wallView.setImageDrawable(null);
+            return;
+        }
         if (key.equals(cachedKey) && cachedPhoto != null) {
             setPhoto(cachedPhoto);
-            blur = cachedBlur;
-            invalidateGlass(s.root);
             return;
         }
         new Thread(() -> {
             Bitmap b = decode(key);
             if (b == null) b = decode(WALLPAPERS[0][0]);
-            final Bitmap photo = b, soft = blurred(b);
+            final Bitmap photo = b;
             s.post(() -> {
+                if (!key.equals(shownWallpaper)) return;
                 cachedKey = key;
                 cachedPhoto = photo;
-                cachedBlur = soft;
                 setPhoto(photo);
-                blur = soft;
                 s.root.invalidate();
-                invalidateGlass(s.root);
             });
         }).start();
     }
@@ -199,11 +202,6 @@ final class Wallpapers {
             s.wallFade.setImageDrawable(null);
             s.wallFade.setAlpha(0f);
         }).start();
-    }
-
-    void invalidateGlass(View v) {
-        if (v instanceof GlassView) v.invalidate();
-        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) invalidateGlass(((ViewGroup) v).getChildAt(i));
     }
 
     Bitmap decode(String key) {
@@ -230,33 +228,4 @@ final class Wallpapers {
         return key.equals(CUSTOM) ? new FileInputStream(customWallpaper()) : s.ctx.getAssets().open("wallpapers/" + key + ".jpg");
     }
 
-    // The frosted glass: the photo shrunk to 96 pixels wide and box-blurred. Drawn stretched, it reads as blur.
-    static Bitmap blurred(Bitmap b) {
-        int w = 96, h = Math.max(1, Math.round(96f * b.getHeight() / b.getWidth()));
-        Bitmap mid = Bitmap.createScaledBitmap(b, w * 4, h * 4, true);
-        Bitmap small = Bitmap.createScaledBitmap(mid, w, h, true);
-        int[] a = new int[w * h], t = new int[w * h];
-        small.getPixels(a, 0, w, 0, 0, w, h);
-        for (int i = 0; i < 3; i++) {
-            boxPass(a, t, h, w, w, 1, 3);
-            boxPass(t, a, w, h, 1, w, 3);
-        }
-        return Bitmap.createBitmap(a, w, h, Bitmap.Config.ARGB_8888);
-    }
-
-    static void boxPass(int[] src, int[] dst, int lines, int len, int lineStep, int step, int r) {
-        for (int l = 0; l < lines; l++) {
-            int start = l * lineStep;
-            for (int i = 0; i < len; i++) {
-                int red = 0, green = 0, blue = 0, n = 0;
-                for (int k = Math.max(0, i - r); k <= Math.min(len - 1, i + r); k++, n++) {
-                    int c = src[start + k * step];
-                    red += (c >> 16) & 255;
-                    green += (c >> 8) & 255;
-                    blue += c & 255;
-                }
-                dst[start + i * step] = 0xFF000000 | (red / n) << 16 | (green / n) << 8 | blue / n;
-            }
-        }
-    }
 }

@@ -132,6 +132,7 @@ public class HomeScreen extends FrameLayout {
     final List<ObjectAnimator> wiggles = new ArrayList<>(); // tiles wiggling while their menu is open
     final List<View> wiggling = new ArrayList<>();
     TextView moveHint;
+    final View dockFooter;
 
     // TextClock stops ticking in an overlay window, so the time is kept here: updated on the minute.
     // The same minute tick also keeps the date and weather, and moves the slideshow on.
@@ -170,6 +171,10 @@ public class HomeScreen extends FrameLayout {
         }
     };
 
+    final Ui ui;
+    final Brand brand;
+    final BuzzGag buzz;
+    boolean campus() { return brand != null && brand.getVisibility() == VISIBLE; }
     final Context ctx;
 
     HomeScreen(Context c) {
@@ -183,8 +188,9 @@ public class HomeScreen extends FrameLayout {
         screenW = Math.max(dm.widthPixels, dm.heightPixels);
         screenH = Math.min(dm.widthPixels, dm.heightPixels);
         s = screenW / 1920f; // laid out at 1920x1080, scaled to the real screen
-        medium = Typeface.createFromAsset(ctx.getAssets(), "fonts/Inter-Medium.ttf");
-        semibold = Typeface.createFromAsset(ctx.getAssets(), "fonts/Inter-SemiBold.ttf");
+        ui = new Ui(ctx);
+        medium = Chrome.TEXT;
+        semibold = Chrome.COND;
 
         root = this;
         root.setBackgroundColor(0xFF000000);
@@ -196,11 +202,18 @@ public class HomeScreen extends FrameLayout {
         wallFade.setAlpha(0f);
         root.addView(wallFade, new FrameLayout.LayoutParams(-1, -1));
         View scrim = new View(ctx);
-        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x66000000, 0}));
-        root.addView(scrim, new FrameLayout.LayoutParams(-1, px(300)));
+        scrim.setBackgroundColor(Chrome.PURPLE3);
+        root.addView(scrim, new FrameLayout.LayoutParams(-1, px(202)));
 
+        brand = new Brand(this);
+        // Static printed artwork: keep it as one GPU texture instead of redrawing dozens of shapes under every focus animation.
+        brand.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        root.addView(brand, new FrameLayout.LayoutParams(-1, -1));
         base = new FrameLayout(ctx);
         root.addView(base, new FrameLayout.LayoutParams(-1, -1));
+        // Over the banner and the dock, under the menus: the rare gag where Buzz borrows the T of TECH.
+        buzz = new BuzzGag(this);
+        root.addView(buzz, new FrameLayout.LayoutParams(-1, -1));
         // Night mode: a dark, warm veil over everything, kept on top of the menus too.
         nightScrim = new View(ctx);
         nightScrim.setBackgroundColor(0xFF140A02);
@@ -209,20 +222,24 @@ public class HomeScreen extends FrameLayout {
 
         clock = new TextView(ctx);
         style(clock, 66, medium);
-        clock.setShadowLayer(px(16), 0, px(2), 0x40000000);
         base.addView(clock, at(140, 60, -2, -2));
 
         // Under the clock: the date and the weather, if they're turned on in the settings.
         dateLine = new TextView(ctx);
-        style(dateLine, 28, medium);
-        dateLine.setAlpha(0.85f);
-        dateLine.setShadowLayer(px(10), 0, px(1), 0x80000000);
+        style(dateLine, 30, Chrome.COND_M);
+        dateLine.setTextColor(Chrome.GOLD2);
         dateLine.setVisibility(View.GONE);
         base.addView(dateLine, at(142, 140, -2, -2));
 
         // Top right: night mode (when turned on in the settings), wallpaper, all apps, settings.
         moonBtn = addIconView(new HudIcon(this, QuickMenu.HUD_SLEEP), 1920 - 140 - 76 * 4 - 24 * 3, new View.OnClickListener() {
             @Override public void onClick(View v) { look.toggleNight(); }
+        });
+        gamesBtn = addIconView(new HudIcon(this, QuickMenu.HUD_GAMES), 1920 - 140 - 76 * 4 - 24 * 3 - 100 * 2, new View.OnClickListener() {
+            @Override public void onClick(View v) { openOwn(GamesActivity.class); }
+        });
+        partyBtn = addIconView(new HudIcon(this, QuickMenu.HUD_PARTY), 1920 - 140 - 76 * 4 - 24 * 3 - 100, new View.OnClickListener() {
+            @Override public void onClick(View v) { openOwn(PartyActivity.class); }
         });
         imageBtn = addIcon("image", 1920 - 140 - 76 * 3 - 24 * 2, new View.OnClickListener() {
             @Override public void onClick(View v) { wall.nextWallpaper(); }
@@ -237,27 +254,53 @@ public class HomeScreen extends FrameLayout {
 
         caption = new TextView(ctx);
         style(caption, 22, medium);
+        caption.setBackgroundColor(Chrome.PURPLE3);
+        caption.setPadding(px(8), 0, px(8), 0);
         caption.setAlpha(0);
-        caption.setShadowLayer(px(10), 0, px(1), 0x80000000);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
         clp.topMargin = px(158);
         clp.rightMargin = px(140);
         base.addView(caption, clp);
 
-        // While a dock tile is being moved: what the remote does.
-        moveHint = new TextView(ctx);
-        style(moveHint, 26, medium);
-        moveHint.setGravity(Gravity.CENTER);
-        moveHint.setShadowLayer(px(10), 0, px(1), 0x80000000);
-        moveHint.setVisibility(View.GONE);
-        base.addView(moveHint, at(0, 934, 1920, -2));
+        dockFooter = new View(ctx) {
+            @Override protected void onDraw(Canvas c) {
+                c.save();
+                c.scale(s, s);
+                ui.rect(c, 0, 0, 1920, 64, Chrome.PURPLE2);
+                Chrome.hints(c, ui, dock.isEmpty() ? "OK  ADD APPS" : "OK  OPEN      HOLD OK  MOVE", 30);
+                c.restore();
+            }
+        };
+        base.addView(dockFooter, at(0, 946, 1920, 64));
 
-        // The dock: a frosted glass bar, its apps scrolling sideways inside it.
+        // MoveMode still owns the hint text and visibility, including the folder target.
+        moveHint = new TextView(ctx) {
+            @Override protected void onDraw(Canvas c) {
+                c.save();
+                Ui.fit(c, getWidth(), getHeight());
+                Chrome.background(c, ui);
+                Chrome.header(c, ui, "Move", null);
+                Chrome.hints(c, ui, "LEFT RIGHT  MOVE      UP DOWN  MENU      OK  DONE      BACK  CANCEL", 976);
+                if (move.moving != null) {
+                    String target = move.mergeTarget();
+                    if (target != null) {
+                        String prefix = target.startsWith(Folders.FOLDER_PREFIX) ? "Into " : "Folder with ";
+                        Chrome.ticket(c, ui, prefix + move.labelOf(target), 960, 227, 860, 70, false);
+                        Chrome.keycap(c, ui, "MENU", 544, 227, true);
+                    }
+                }
+                c.restore();
+            }
+        };
+        moveHint.setVisibility(View.GONE);
+        base.addView(moveHint, new FrameLayout.LayoutParams(-1, -1));
+
+        // The dock: a printed strip, its apps scrolling sideways inside it.
         glass = new GlassView(this, 46, look.glassTint());
         dockScroller = new HorizontalScrollView(ctx) {
             @Override
             protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
-                return dockTiles() ? tileScrollDelta(r) : super.computeScrollDeltaToGetChildRectOnScreen(r);
+                return tileScrollDelta(r);
             }
 
             @Override
@@ -271,10 +314,10 @@ public class HomeScreen extends FrameLayout {
         dockRow = new LinearLayout(ctx);
         dockRow.setClipChildren(false); // focused tiles grow a little past the row
         dockRow.addOnLayoutChangeListener((rv, l1, t1, r1, b1, l0, t0, r0, b0) -> updateArrows());
-        dockScroller.setClipChildren(false);
+        dockScroller.setClipChildren(true);
         dockScroller.addView(dockRow, new FrameLayout.LayoutParams(-2, -1));
         glass.addView(dockScroller, new FrameLayout.LayoutParams(-1, -1));
-        base.addView(glass, at(100, 910 - (tileH() + 30), 1720, tileH() + 30));
+        base.addView(glass, at(96, 674, 1728, 268));
         arrowLeft = dockArrow("‹");
         arrowRight = dockArrow("›");
 
@@ -314,6 +357,11 @@ public class HomeScreen extends FrameLayout {
     // --es slide <minutes>, --es weather_city <city or off>, and --es welcome run for the setup guide, and --es set key=value,key=value for any setting with a list of values.
     void applyExtras(Intent intent) {
         String w = intent == null ? null : intent.getStringExtra("wallpaper");
+        if (intent != null && intent.hasExtra("buzzroll")) buzz.configure(intent.getLongExtra("buzzroll", BuzzGag.ROLL), intent.getFloatExtra("buzzchance", .7f));
+        if (intent != null && intent.getBooleanExtra("buzz", false)) { // adb: am start ... --ez buzz true [--ei buzzdir -1]
+            final int d = intent.getIntExtra("buzzdir", 0);
+            post(() -> buzz.startNow(d));
+        }
         String from = intent == null ? null : intent.getStringExtra("from");
         String fromDir = intent == null ? null : intent.getStringExtra("fromdir");
         String slide = intent == null ? null : intent.getStringExtra("slide");
@@ -356,7 +404,7 @@ public class HomeScreen extends FrameLayout {
     // menus and go back to the dock.
     static long homeResetAt; // when the overlay last took a Home press
     boolean snap; // while set, a focus change shows at once instead of fading
-    View nightScrim, moonBtn, imageBtn, gridBtn, settingsBtn;
+    View nightScrim, moonBtn, imageBtn, gridBtn, settingsBtn, gamesBtn, partyBtn;
 
     // The overlay must not pass its focus on to the first button when it hides or shows: that button would be lit
     // for a moment and the focus would seem to jump from there to the dock. So focus is blocked until onShown
@@ -368,6 +416,7 @@ public class HomeScreen extends FrameLayout {
     }
 
     void onShown(boolean reset) {
+        armIdle();
         // Home opens the overlay first and the app a moment later. Both must end up the same, or the focus
         // would jump from the dock back to where it was: so the app does the overlay's reset too.
         setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
@@ -400,6 +449,7 @@ public class HomeScreen extends FrameLayout {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        armIdle();
         if (move.moving != null) return move.moveKey(e);
         // A held OK that arrives as a long-press event (adb, some remotes) picks up the dock tile too.
         if ((e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || e.getKeyCode() == KeyEvent.KEYCODE_ENTER)
@@ -423,6 +473,33 @@ public class HomeScreen extends FrameLayout {
             }
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    // ---- Idle screen: after a while with no key and no music, the show starts ----
+
+    private final Runnable idleStart = new Runnable() {
+        @Override public void run() {
+            if (!(ctx instanceof Activity) || !hasWindowFocus() || !layers.isEmpty() || move.moving != null) return;
+            android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.isMusicActive()) { armIdle(); return; } // music is playing: Party Mode's job, not this
+            ctx.startActivity(new Intent(ctx, IdleActivity.class));
+        }
+    };
+
+    void armIdle() {
+        removeCallbacks(idleStart);
+        if (!(ctx instanceof Activity)) return;
+        int min;
+        try { min = Integer.parseInt(prefs.getString("idle", "5")); } catch (NumberFormatException x) { min = 5; }
+        if (min > 0) postDelayed(idleStart, min * 60000L);
+    }
+
+    void disarmIdle() { removeCallbacks(idleStart); }
+
+    // Game Night and Party Mode are apps of their own, started from the buttons at the top.
+    void openOwn(Class<?> cls) {
+        disarmIdle();
+        ctx.startActivity(new Intent(ctx, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     // The keys a move does not take come here, to the usual handling.
@@ -482,17 +559,17 @@ public class HomeScreen extends FrameLayout {
 
     // Dock size, in the 1920x1080 layout. Compact fits a seventh app on the dock.
     boolean compact() { return "compact".equals(prefs.getString("dock_size", "normal")); }
-    int tileW() { return compact() ? 240 : 288; }
-    int tileH() { return compact() ? 168 : 200; }
+    int tileW() { return (compact() ? 224 : 264) - (dockTiles() ? 8 : 0); }
+    int tileH() { return compact() ? 208 : 236; }
 
     // Dock style "Separate tiles": no glass bar, the tiles sit lower with a gap between them, and only whole tiles
     // are in view: the dock scrolls one tile at a time and arrows show that more apps are off to the side.
     boolean dockTiles() { return "tiles".equals(prefs.getString("dock_style", "glass")); }
     boolean colorIcons() { return "color".equals(prefs.getString("icons", "white")); }
     String dockLook() { return prefs.getString("dock_style", "glass") + "," + prefs.getString("icons", "white"); }
-    int dockGapPx() { return dockTiles() ? px(8) : 0; } // on each side of a tile
+    int dockGapPx() { return px(8); } // on each side of a tile
     int dockStepPx() { return px(tileW()) + 2 * dockGapPx(); }
-    int dockVisible() { return Math.max(1, (px(1920) - 2 * px(70)) / dockStepPx()); } // 70 leaves the screen edges to the arrows
+    int dockVisible() { return compact() ? 7 : 6; }
 
     LinearLayout.LayoutParams dockTileParams() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(tileW()), px(tileH()));
@@ -513,10 +590,9 @@ public class HomeScreen extends FrameLayout {
 
     TextView dockArrow(String symbol) {
         TextView a = new TextView(ctx);
-        style(a, 48, medium);
+        style(a, 36, Chrome.COND);
         a.setText(symbol);
         a.setGravity(Gravity.CENTER);
-        a.setShadowLayer(px(8), 0, 0, 0xCC000000);
         a.setVisibility(View.GONE);
         base.addView(a, at(0, 0, 50, 50));
         return a;
@@ -524,11 +600,10 @@ public class HomeScreen extends FrameLayout {
 
     void updateArrows() {
         if (arrowLeft == null) return;
-        boolean on = dockTiles();
         int x = dockScroller.getScrollX();
         int max = dockRow.getWidth() - (dockScroller.getWidth() - dockScroller.getPaddingLeft() - dockScroller.getPaddingRight());
-        arrowLeft.setVisibility(on && x > 0 ? View.VISIBLE : View.GONE);
-        arrowRight.setVisibility(on && x < max ? View.VISIBLE : View.GONE);
+        arrowLeft.setVisibility(x > 0 ? View.VISIBLE : View.GONE);
+        arrowRight.setVisibility(x < max ? View.VISIBLE : View.GONE);
     }
 
     void saveDock() {
@@ -549,6 +624,7 @@ public class HomeScreen extends FrameLayout {
         View focused = findFocus();
         int keep = focused != null && focused.getParent() == dockRow ? dockRow.indexOfChild(focused) : 0;
         dock = dockApps(apps);
+        dockFooter.invalidate();
         builtTileW = tileW();
         builtLook = dockLook();
         layoutDock(dockBuilt);
@@ -569,39 +645,28 @@ public class HomeScreen extends FrameLayout {
 
     boolean dockFit() { return "on".equals(prefs.getString("dock_fit", "off")); }
 
-    // Where a dock for this many tiles sits, in the 1920x1080 layout: the full width, or with "Dynamic dock" on,
-    // centred and only as wide as its tiles. The quick menu uses it too, so both docks are the same size.
-    int[] dockBox(int tiles) {
-        int h = tileH() + 30;
-        int w = dockFit() ? Math.min(1800, Math.max(1, tiles) * tileW() + 30) : 1720; // 1800 leaves room for six full tiles
-        return new int[] {(1920 - w) / 2, 910 - h, w, h};
-    }
-
     // The dock's place. A change of width glides smoothly, always around the centre.
     void layoutDock(boolean animate) {
         boolean tiles = dockTiles();
-        // Separate tiles: the dock spans the screen and its tiles end at y 950. The side padding leaves room for
-        // exactly dockVisible() tiles and clips the next one away.
-        int[] box = tiles ? new int[] {0, 935 - tileH(), 1920, tileH() + 30} : dockBox(dock.size()); // an empty dock still shows its plus tile
+        int count = dockFit() && !tiles ? Math.min(dockVisible(), Math.max(1, dock.size())) : dockVisible();
+        int height = tileH() + 32;
+        int[] box = {96, 808 - height / 2, 1728, height};
         glass.transparent = tiles;
         glass.invalidate();
-        if (tiles) {
-            int side = (px(1920) - dockVisible() * dockStepPx()) / 2;
-            dockScroller.setPadding(side, 0, side, 0);
-            dockScroller.setClipToPadding(true);
-            dockRow.setPadding(0, px(15), 0, px(15)); // room for a focused tile to grow, inside the clip
-        } else {
-            dockScroller.setPadding(px(15), px(15), px(15), px(15));
-            dockScroller.setClipToPadding(false);
-            dockRow.setPadding(0, 0, 0, 0);
-        }
-        moveHint.setLayoutParams(at(0, box[1] + box[3] + 24, 1920, -2));
+        int viewport = count * dockStepPx();
+        int width = count == dockVisible() ? px(1728) : viewport + px(48);
+        int side = (width - viewport) / 2;
+        dockScroller.setPadding(side, 0, width - viewport - side, 0);
+        dockScroller.setClipToPadding(true);
+        dockRow.setPadding(0, px(16), 0, px(16));
         boolean labelShown = !look.labelsOnFocus() && !look.labelsNever();
         int arrowY = box[1] + 15, arrowH = labelShown ? tileH() - 60 : tileH(); // level with the icon, not the name
-        arrowLeft.setLayoutParams(at(10, arrowY, 50, arrowH));
-        arrowRight.setLayoutParams(at(1860, arrowY, 50, arrowH));
+        arrowLeft.setLayoutParams(at(96, arrowY, 24, arrowH));
+        arrowRight.setLayoutParams(at(1800, arrowY, 24, arrowH));
         updateArrows();
-        final FrameLayout.LayoutParams to = at(box[0], box[1], box[2], box[3]);
+        final FrameLayout.LayoutParams to = at(0, box[1], 1, height);
+        to.width = width;
+        to.leftMargin = (screenW - width) / 2;
         if (dockAnim != null) dockAnim.cancel();
         final FrameLayout.LayoutParams now = (FrameLayout.LayoutParams) glass.getLayoutParams();
         if (!animate || glass.getWidth() == 0 || (now.width == to.width && now.leftMargin == to.leftMargin && now.height == to.height)) {
@@ -615,9 +680,9 @@ public class HomeScreen extends FrameLayout {
         dockAnim.addUpdateListener(a -> {
             float f = (float) a.getAnimatedValue();
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) glass.getLayoutParams();
-            int width = Math.round(fromWidth + (to.width - fromWidth) * f);
-            lp.width = width;
-            lp.leftMargin = Math.round((px(1920) - width) / 2f); // width is in real pixels, so the centre is too
+            int animatedWidth = Math.round(fromWidth + (to.width - fromWidth) * f);
+            lp.width = animatedWidth;
+            lp.leftMargin = Math.round((px(1920) - animatedWidth) / 2f); // width is in real pixels, so the centre is too
             lp.topMargin = to.topMargin;
             lp.height = to.height;
             glass.setLayoutParams(lp);
@@ -671,7 +736,7 @@ public class HomeScreen extends FrameLayout {
     // ---- Tiles ----
 
     View tile(final String p, String label, int w, int h, final int where, final String folder) {
-        FrameLayout t = focusTile(32, 1.04f);
+        TicketTile t = focusTile(32, 1.04f);
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
@@ -680,27 +745,29 @@ public class HomeScreen extends FrameLayout {
         if (logo != null) {
             icon.setImageBitmap(logo(logo));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            col.addView(icon, new LinearLayout.LayoutParams(px(150), px(78)));
+            col.addView(icon, new LinearLayout.LayoutParams(px(where == DOCK ? Math.min(w - 68, 186) : 150), px(where == DOCK ? h - 126 : 78)));
         } else if (colorIcons()) { // the app's own icon, uncropped and in colour, as big as the tile allows
             try { icon.setImageDrawable(pm.getApplicationIcon(p)); } catch (PackageManager.NameNotFoundException ignored) {}
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            col.addView(icon, new LinearLayout.LayoutParams(px(w - 48), px(h - 84)));
+            col.addView(icon, new LinearLayout.LayoutParams(px(w - 64), px(h - 110)));
         } else {
             try { icon.setImageDrawable(pm.getApplicationIcon(p)); } catch (PackageManager.NameNotFoundException ignored) {}
             icon.setColorFilter(grey());
             icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            rounded(icon, 20);
-            col.addView(icon, new LinearLayout.LayoutParams(px(82), px(82)));
+            rounded(icon, 4);
+            col.addView(icon, new LinearLayout.LayoutParams(px(where == DOCK ? h - 128 : 82), px(where == DOCK ? h - 128 : 82)));
         }
         TextView name = new TextView(ctx);
-        style(name, 32, medium);
+        style(name, where == DOCK ? 34 : 30, Chrome.COND_M);
         name.setSingleLine();
         name.setEllipsize(TextUtils.TruncateAt.END);
+        t.appName = name;
+        if (logo != null) t.mark = icon;
         name.setText(label);
         name.setGravity(Gravity.CENTER);
-        name.setMaxWidth(px(w - 36));
+        name.setMaxWidth(px(w - 60));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-2, -2);
-        nlp.topMargin = px(22);
+        nlp.topMargin = px(14);
         col.addView(name, nlp);
         t.addView(col, new FrameLayout.LayoutParams(-1, -1));
         if (where == DOCK) {
@@ -748,7 +815,7 @@ public class HomeScreen extends FrameLayout {
         Reveal(View name, View icon) {
             this.name = name;
             this.icon = icon;
-            this.shift = px(29); // half the room the name takes: the icon is moved down by this to sit in the middle
+            this.shift = px(25); // half the room the name takes: the icon is moved down by this to sit in the middle
             set(false, false);
         }
 
@@ -808,39 +875,69 @@ public class HomeScreen extends FrameLayout {
         return t;
     }
 
-    // A focusable tile: a soft glass pill fades in behind it and it lifts slightly when focused.
-    FrameLayout focusTile(int radius, final float lift) {
-        final FrameLayout t = new FrameLayout(ctx);
+    // Lift without changing the layout bounds used by the scroll containers.
+    final class TicketTile extends FrameLayout {
+        TextView appName;
+        ImageView mark;
+        float glow;
+        ValueAnimator glowAnim;
+
+        TicketTile() {
+            super(HomeScreen.this.ctx);
+            setWillNotDraw(false);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            c.save();
+            c.scale(s, s);
+            Chrome.tileFace(c, ui, getWidth() / s, getHeight() / s, glow, appName != null);
+            c.restore();
+        }
+
+        void highlight(boolean focused) { highlight(focused, false); }
+
+        // The face, the label colour and the mark all glide to their new look together, over the same time as the lift.
+        void highlight(boolean focused, boolean animate) {
+            if (glowAnim != null) glowAnim.cancel();
+            float to = focused ? 1f : 0f;
+            if (!animate) { glow = to; applyGlow(); invalidate(); return; }
+            glowAnim = ValueAnimator.ofFloat(glow, to);
+            glowAnim.setDuration(focused ? 160 : 130);
+            glowAnim.setInterpolator(ease);
+            glowAnim.addUpdateListener(a -> { glow = (float) a.getAnimatedValue(); applyGlow(); invalidate(); });
+            glowAnim.start();
+        }
+
+        private void applyGlow() {
+            if (appName != null) appName.setTextColor(Ui.mix(Chrome.CREAM, Chrome.INK, glow));
+            if (mark != null) {
+                if (glow > .5f) mark.setColorFilter(Chrome.PURPLE3);
+                else mark.clearColorFilter();
+            }
+        }
+    }
+
+    TicketTile focusTile(int style, final float lift) {
+        TicketTile t = new TicketTile();
         t.setFocusable(true);
-        t.setFocusableInTouchMode(true); // TVs have no touch; this just lets focus land after adb or a reboot
+        t.setFocusableInTouchMode(true);
         t.setClickable(true);
-        // The pill is the tile's background, so it never changes the tile's size.
-        final GradientDrawable pill = new GradientDrawable();
-        pill.setColor(0x33FFFFFF);
-        pill.setCornerRadius(px(radius));
-        pill.setAlpha(0);
-        t.setBackground(pill);
-        final ObjectAnimator[] fading = new ObjectAnimator[1];
         t.setOnFocusChangeListener((v, has) -> {
             if (has && t.getParent() == dockRow) lastDock = dockRow.indexOfChild(t);
-            // The old highlight fades out quickly and the new one comes in just after, so two neighbours
-            // are never lit at the same time.
-            if (fading[0] != null) fading[0].cancel(); // a delayed fade-in must not outlive a quick focus change
-            Object nm = t.getTag(); // a dock tile whose name shows only when it is selected
+            Object nm = t.getTag();
             if (nm instanceof Reveal) ((Reveal) nm).set(has, !(snap || !isShown()));
-            if (snap || !isShown()) { // out of sight, or put in place by onShown: no fade
-                pill.setAlpha(has ? 255 : 0);
+            t.highlight(has, !(snap || !isShown()));
+            float scale = has ? lift : 1;
+            float y = has && style == 32 ? -px(6) : 0;
+            if (snap || !isShown()) {
                 t.animate().cancel();
-                t.setScaleX(has ? lift : 1);
-                t.setScaleY(has ? lift : 1);
-                return;
+                t.setScaleX(scale);
+                t.setScaleY(scale);
+                t.setTranslationY(y);
+            } else {
+                t.animate().translationY(y).scaleX(scale).scaleY(scale)
+                        .setDuration(has ? 150 : 100).setInterpolator(ease).start();
             }
-            ObjectAnimator fade = ObjectAnimator.ofInt(pill, "alpha", pill.getAlpha(), has ? 255 : 0);
-            fade.setDuration(has ? 140 : 70);
-            fade.setStartDelay(has ? 60 : 0);
-            fade.start();
-            fading[0] = fade;
-            t.animate().scaleX(has ? lift : 1).scaleY(has ? lift : 1).setDuration(has ? 180 : 100).setInterpolator(ease).start();
         });
         return t;
     }
@@ -856,14 +953,14 @@ public class HomeScreen extends FrameLayout {
         b.setId(View.generateViewId());
         b.addView(content, new FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER));
         b.setOnClickListener(click);
-        base.addView(b, at(x, 56, 76, 76));
+        base.addView(b, at(x, 60, 76, 76));
         return b;
     }
 
     // Left of the first button and right of the last one (the night mode button comes and goes) stay in the row.
     void fixTopFocus() {
         View first = null, last = null;
-        for (View v : new View[] {moonBtn, imageBtn, gridBtn, settingsBtn}) {
+        for (View v : new View[] {gamesBtn, partyBtn, moonBtn, imageBtn, gridBtn, settingsBtn}) {
             v.setNextFocusLeftId(View.NO_ID);
             v.setNextFocusRightId(View.NO_ID);
             if (v.getVisibility() == View.VISIBLE) {
@@ -941,7 +1038,7 @@ public class HomeScreen extends FrameLayout {
         for (int i = 0; i < row.getChildCount(); i++) {
             View tile = row.getChildAt(i);
             if (tile == skip || !(tile instanceof FrameLayout)) continue; // headers like "Recently used" stay still
-            // The icon and the name wiggle, not the soft pill behind them: that's the tile's first child.
+            // The icon and the name wiggle, not the ticket behind them.
             View target = tile instanceof FrameLayout && ((FrameLayout) tile).getChildCount() > 0 ? ((FrameLayout) tile).getChildAt(0) : tile;
             ObjectAnimator a = ObjectAnimator.ofFloat(target, View.ROTATION, -2.0f, 2.0f);
             a.setDuration(110 + random.nextInt(50));
@@ -1055,14 +1152,14 @@ public class HomeScreen extends FrameLayout {
         try { pm.getPackageInfo(p, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
     }
 
-    // A small glass menu by the anchor. Back closes it.
+    // A small menu by the anchor. Back closes it.
     void menu(View anchor, String[] items, final Pick pick) {
         FrameLayout layer = new FrameLayout(ctx);
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF0202024);
-        bg.setCornerRadius(px(30));
+        bg.setColor(Chrome.PURPLE3);
+        bg.setStroke(px(2), Chrome.GOLD);
         box.setBackground(bg);
         box.setPadding(px(10), px(10), px(10), px(10));
         View first = null;
@@ -1082,7 +1179,7 @@ public class HomeScreen extends FrameLayout {
         int[] loc = new int[2];
         anchor.getLocationInWindow(loc);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
-        lp.leftMargin = Math.max(px(40), Math.min(loc[0], screenW - box.getMeasuredWidth() - px(40)));
+        lp.leftMargin = Math.max(px(96), Math.min(loc[0], screenW - box.getMeasuredWidth() - px(96)));
         int below = loc[1] + anchor.getHeight() + px(16);
         lp.topMargin = below + box.getMeasuredHeight() < screenH - px(40) ? below : loc[1] - box.getMeasuredHeight() - px(16);
         layer.addView(box, lp);
@@ -1090,7 +1187,7 @@ public class HomeScreen extends FrameLayout {
     }
 
     void openDrawer(View anchor) {
-        showGrid(L.t("Apps"), L.t("Hold OK or press Menu to add an app to Home"), installed(), DRAWER, null, anchor);
+        showGrid(L.t("All apps"), L.t("Hold OK or press Menu to add an app to Home"), installed(), DRAWER, null, anchor);
     }
 
     View gridTile(GridLayout grid, String p, String label, int where, String folder) {
@@ -1107,7 +1204,7 @@ public class HomeScreen extends FrameLayout {
     void gridHeader(GridLayout grid, String text) {
         TextView h = new TextView(ctx);
         style(h, 24, medium);
-        h.setAlpha(0.6f);
+        h.setTextColor(Chrome.GOLD2);
         h.setText(text);
         h.setPadding(px(10), px(14), 0, px(4));
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 6));
@@ -1119,21 +1216,20 @@ public class HomeScreen extends FrameLayout {
     void showGrid(String titleText, String hintText, Map<String, String> apps, int where, String folder, View anchor) {
         FrameLayout layer = new FrameLayout(ctx);
         layer.addView(new GlassView(this, 0, 0xA6000000), new FrameLayout.LayoutParams(-1, -1));
-        TextView title = new TextView(ctx);
-        style(title, 48, semibold);
+        TextView title = pageTitle(layer, where == PICK ? "OK  SELECT      BACK  RETURN"
+                : "OK  OPEN      MENU  OPTIONS      BACK  RETURN");
         title.setText(titleText);
-        layer.addView(title, at(140, 64, -2, -2));
         TextView hint = new TextView(ctx);
         style(hint, 24, medium);
-        hint.setAlpha(0.6f);
+        hint.setTextColor(Chrome.GOLD2);
         hint.setText(hintText);
-        layer.addView(hint, at(140, 136, -2, -2));
+        layer.addView(hint, at(120, 190, -2, -2));
 
         ScrollView sv = new ScrollView(ctx);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         sv.setClipToPadding(false);
-        sv.setPadding(px(110), px(20), px(110), px(80));
+        sv.setPadding(px(120), px(20), px(120), px(24));
         GridLayout grid = new GridLayout(ctx);
         grid.setClipChildren(false);
         grid.setColumnCount(6);
@@ -1164,7 +1260,8 @@ public class HomeScreen extends FrameLayout {
         }
         sv.addView(grid);
         FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
-        slp.topMargin = px(190);
+        slp.topMargin = px(226);
+        slp.bottomMargin = px(132);
         layer.addView(sv, slp);
         openLayer(layer, anchor, first);
     }
@@ -1230,6 +1327,23 @@ public class HomeScreen extends FrameLayout {
             }
         });
         v.setClipToOutline(true);
+    }
+
+    TextView pageTitle(FrameLayout layer, String hints) {
+        TextView title = new TextView(ctx) {
+            @Override protected void onDraw(Canvas c) {
+                c.save();
+                Ui.fit(c, getWidth(), getHeight());
+                String label = TextUtils.ellipsize(getText(), getPaint(), px(1220),
+                        TextUtils.TruncateAt.END).toString();
+                Chrome.header(c, ui, label, null);
+                Chrome.hints(c, ui, hints, 990);
+                c.restore();
+            }
+        };
+        style(title, 34, Chrome.SLAB);
+        layer.addView(title, new FrameLayout.LayoutParams(-1, -1));
+        return title;
     }
 
     void style(TextView t, float size, Typeface face) {

@@ -149,8 +149,8 @@ final class MoveMode {
         movePanel = new LinearLayout(s.ctx);
         movePanel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF0202024);
-        bg.setCornerRadius(s.px(30));
+        bg.setColor(s.campus() ? Brand.PANEL : 0xF0202024);
+        if (!s.campus()) bg.setCornerRadius(s.px(30));
         movePanel.setBackground(bg);
         movePanel.setPadding(s.px(10), s.px(10), s.px(10), s.px(10));
         moveRows.clear();
@@ -194,8 +194,9 @@ final class MoveMode {
             GradientDrawable pill = null;
             if (i == menuIndex) {
                 pill = new GradientDrawable();
-                pill.setColor(0x33FFFFFF);
-                pill.setCornerRadius(s.px(22));
+                pill.setColor(s.campus() ? Brand.SELECTED : 0x33FFFFFF);
+                if (s.campus()) pill.setStroke(s.px(4), Brand.GOLD);
+                else pill.setCornerRadius(s.px(22));
             }
             moveRows.get(i).setBackground(pill);
         }

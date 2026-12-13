@@ -27,7 +27,13 @@ final class Look {
         if (clockSize == size) return;
         clockSize = size;
         s.clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, s.px(size));
-        s.dateLine.setLayoutParams(s.at(142, 74 + size, -2, -2));
+        if (s.campus()) {
+            s.clock.setLayoutParams(s.at(140, 94 - size * 3 / 5, -2, -2));
+            s.dateLine.setLayoutParams(s.at(166 + Math.round(size * 2.45f), 78, -2, -2));
+        } else {
+            s.clock.setLayoutParams(s.at(140, 60, -2, -2));
+            s.dateLine.setLayoutParams(s.at(142, 74 + size, -2, -2));
+        }
     }
 
     boolean inNightWindow() {
@@ -104,7 +110,7 @@ final class Look {
     // The date and the weather under the clock, whichever of them are turned on.
     void updateDateLine() {
         StringBuilder sb = new StringBuilder();
-        if ("on".equals(s.prefs.getString("date", "off"))) {
+        if ("on".equals(s.prefs.getString("date", "on"))) {
             String pattern = android.text.format.DateFormat.getBestDateTimePattern(L.locale(), "EEEdMMM");
             sb.append(new java.text.SimpleDateFormat(pattern, L.locale()).format(new java.util.Date()));
         }
