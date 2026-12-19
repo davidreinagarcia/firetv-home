@@ -261,7 +261,7 @@ public class HomeScreen extends FrameLayout {
         settingsBtn = addIcon("settings", 1920 - 140 - 76, new View.OnClickListener() {
             @Override public void onClick(View v) { openSettingsMenu(v); }
         });
-        fixTopFocus();
+        applyServerFeatures();
 
         caption = new TextView(ctx);
         style(caption, 22, medium);
@@ -998,8 +998,31 @@ public class HomeScreen extends FrameLayout {
         return b;
     }
 
+    // Movies and VPN are for people with a home server. Off by default (Settings > Server features).
+    boolean serverOn(String key) { return "on".equals(prefs.getString(key, "off")); }
+
+    void applyServerFeatures() {
+        if (moviesBtn == null || vpnBtn == null) return;
+        moviesBtn.setVisibility(serverOn("srv_movies") ? View.VISIBLE : View.GONE);
+        vpnBtn.setVisibility(serverOn("srv_vpn") ? View.VISIBLE : View.GONE);
+        if (downloads != null) downloads.invalidate();
+        fixTopFocus();
+    }
+
+    // Packs the round buttons against the right, so a hidden one leaves no gap. The moon keeps the slot left of the rest.
+    void layoutTop() {
+        int x = 1920 - 140 - 76 * 4 - 24 * 3;
+        for (View v : new View[] {vpnBtn, partyBtn, gamesBtn, moviesBtn, moonBtn}) {
+            if (v == null) continue;
+            ((FrameLayout.LayoutParams) v.getLayoutParams()).leftMargin = px(x);
+            v.requestLayout();
+            if (v.getVisibility() == View.VISIBLE || v == moonBtn) x -= 100;
+        }
+    }
+
     // Left of the first button and right of the last one (the night mode button comes and goes) stay in the row.
     void fixTopFocus() {
+        layoutTop();
         View first = null, last = null;
         for (View v : new View[] {moonBtn, moviesBtn, gamesBtn, partyBtn, vpnBtn, imageBtn, gridBtn, settingsBtn}) {
             v.setNextFocusLeftId(View.NO_ID);

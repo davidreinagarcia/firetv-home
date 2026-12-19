@@ -96,6 +96,11 @@ final class SettingsPages {
         new Setting("update_check", "Automatic update check", "daily", new String[] {"daily", "off"}, OFF_ON_SHOWN_REV),
         new Setting("update_install", "Install update", "", null, null), // shown only while a newer release is known (openSettingsPage)
     };
+    // Features that need a home server of your own. Both are off by default, so a plain Fire TV never shows them.
+    static final Setting[] SERVER_SETTINGS = {
+        new Setting("srv_movies", "Movies and download card", "off", OFF_ON, OFF_ON_SHOWN), // needs the movie bridge (docs/server-features.md)
+        new Setting("srv_vpn", "VPN button (Tailscale)", "off", OFF_ON, OFF_ON_SHOWN),
+    };
     static final Setting[] SETTINGS = {
         new Setting("lang", "Language", "auto", new String[] {"auto", "en", "de"}, new String[] {"Auto", "English", "Deutsch"}),
         new Setting("clock", "Clock", "auto", new String[] {"auto", "12", "24"}, new String[] {"Auto", "12-hour", "24-hour"}),
@@ -107,6 +112,7 @@ final class SettingsPages {
         new Setting("Night mode", NIGHT_SETTINGS),
         new Setting("Dock and apps", DOCK_SETTINGS),
         new Setting("amazon_block", "Block Amazon home screen", "on", new String[] {"on", "off"}, OFF_ON_SHOWN_REV),
+        new Setting("Server features", SERVER_SETTINGS),
         new Setting("Updates", UPDATE_SETTINGS),
         new Setting("hud", "Quick menu (Beta)", QuickMenu.HUD_DEFAULT, new String[] {"on", "off"}, OFF_ON_SHOWN_REV),
         new Setting("welcome_open", "Setup guide", "", null, null), // not a value: OK opens the guide (Welcome)
@@ -156,6 +162,7 @@ final class SettingsPages {
         if (st.key.equals("slide")) s.prefs.edit().putLong("slide_at", System.currentTimeMillis()).apply();
         if (st.key.equals("weather") || st.key.equals("temp")) s.prefs.edit().putLong("weather_at", 0).apply(); // fetch again now
         s.look.applyGlass();
+        if (st.key.startsWith("srv_")) s.applyServerFeatures();
         if (st.key.equals("dock_size") || st.key.equals("dock_fit") || st.key.equals("labels") || st.key.equals("dock_style") || st.key.equals("icons")) s.buildDock();
         if (st.key.equals("clock_size")) s.look.applyClockSize();
         if (st.key.startsWith("night")) {

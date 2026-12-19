@@ -138,8 +138,8 @@ final class VpnSwitch {
                 p.setStyle(Paint.Style.FILL);
             }
             String head = finished && !ok ? "NOT SWITCHED" : want ? "VPN ON" : "VPN OFF";
-            String sub = !finished ? (want ? "CONNECTING TO ALEXANDRIA" : "DISCONNECTING")
-                    : !ok ? (failure == null ? "TRY AGAIN IN A MOMENT" : failure) : want ? "CONNECTED TO ALEXANDRIA" : "DISCONNECTED";
+            String sub = !finished ? (want ? "CONNECTING" : "DISCONNECTING")
+                    : !ok ? (failure == null ? "TRY AGAIN IN A MOMENT" : failure) : want ? "CONNECTED" : "DISCONNECTED";
             ui.text(c, head, 810, 556, 76, finished && !ok ? 0xffd7263d : Chrome.INK, Chrome.SLAB, Paint.Align.LEFT);
             ui.caps(c, sub, 812, 610, 22, Chrome.MUTED, 5, Paint.Align.LEFT);
             c.restore();

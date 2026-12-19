@@ -19,7 +19,7 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// Movies: browse what is on, search by typing or by voice, open a movie and ask Alexandria for it. Jellyseerr does the
+// Movies: browse what is on, search by typing or by voice, open a movie and ask the server for it. Jellyseerr does the
 // asking and Radarr the downloading (profile "TV 1080p 8GB": 1080p, English audio, Spanish too when there is a dual
 // release, never over 8 GB). The home screen shows the download as it goes.
 public class MoviesActivity extends Activity {
@@ -30,7 +30,7 @@ public class MoviesActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // adb shell am start -n com.fireframe.home/.MoviesActivity --es url tv.example.com --es token <token>
-        if (getIntent().hasExtra("token")) MoviesApi.configure(this, getIntent().getStringExtra("url") != null ? getIntent().getStringExtra("url") : "https://tvapi.queenalexandria.online", getIntent().getStringExtra("token"));
+        if (getIntent().hasExtra("token")) MoviesApi.configure(this, getIntent().getStringExtra("url"), getIntent().getStringExtra("token"));
         FrameLayout root = new FrameLayout(this);
         view = new MoviesView(this);
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
@@ -205,7 +205,7 @@ public class MoviesActivity extends Activity {
             if (m == null || asking) return;
             if (m.status == 5) { note = "IT IS ALREADY IN YOUR LIBRARY"; again(); return; }
             asking = true;
-            note = "ASKING ALEXANDRIA...";
+            note = "ASKING THE SERVER...";
             MoviesApi.post(getContext(), "/v1/request", "{\"tmdbId\":" + m.id + "}", (json, err) -> {
                 asking = false;
                 if (json == null) note = err == null ? "SOMETHING WENT WRONG" : err.toUpperCase();
@@ -283,9 +283,9 @@ public class MoviesActivity extends Activity {
         }
 
         private void setup(Canvas c) {
-            ui.text(c, "NOT CONNECTED TO ALEXANDRIA YET", Ui.W / 2f, 470, 78, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
+            ui.text(c, "NOT CONNECTED TO A SERVER YET", Ui.W / 2f, 470, 78, Brand.PAPER, Brand.BLOCK, Paint.Align.CENTER);
             ui.wrap(c, "Run this once from a computer on your network, with the TV's address and the token:", Ui.W / 2f, 580, 1300, 34, 48, Brand.GOLD, ui.body, Paint.Align.CENTER);
-            ui.wrap(c, "adb shell am start -n com.fireframe.home/.MoviesActivity --es token YOUR_TOKEN", Ui.W / 2f, 700, 1500, 30, 42, Brand.PAPER, ui.body, Paint.Align.CENTER);
+            ui.wrap(c, "adb shell am start -n com.fireframe.home/.MoviesActivity --es url tv.example.com --es token YOUR_TOKEN", Ui.W / 2f, 700, 1500, 30, 42, Brand.PAPER, ui.body, Paint.Align.CENTER);
         }
 
         private boolean grid(Canvas c, long now, float dt) {

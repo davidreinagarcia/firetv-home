@@ -11,7 +11,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 // The download card at the top of the home screen. When Radarr is fetching a movie it shows the poster, painted
-// from grey to colour as the download goes, the title, a gold bar and the time left. It asks the bridge on Alexandria
+// from grey to colour as the download goes, the title, a gold bar and the time left. It asks the movie bridge
 // every few seconds and draws nothing at all while there is nothing to show. Over the banner, under the menus.
 final class DownloadBar extends View {
     private static final float L = 480, T = 26, R = 990, B = 174;   // where it sits in the 1920 by 1080 canvas
@@ -46,11 +46,11 @@ final class DownloadBar extends View {
         gray.setColorFilter(new ColorMatrixColorFilter(cm));
     }
 
-    // ---- asking Alexandria ----
+    // ---- asking the server ----
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (!MoviesApi.configured(home.ctx)) { postDelayed(this, 30000); return; }
+            if (!home.serverOn("srv_movies") || !MoviesApi.configured(home.ctx)) { postDelayed(this, 30000); return; }
             if (!canShow() || asking) { postDelayed(this, 4000); return; }
             asking = true;
             MoviesApi.get(home.ctx, "/v1/activity", (json, err) -> {

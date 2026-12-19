@@ -14,7 +14,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import org.json.JSONObject;
 
-// The TV's side of the bridge on Alexandria (see projects/tv-bridge): browse, search and ask for movies, and read
+// The TV's side of the movie bridge (see docs/server-features.md): browse, search and ask for movies, and read
 // what is downloading. The address and the token live in this app's own preferences, set once with adb.
 final class MoviesApi {
     private MoviesApi() {}
@@ -68,7 +68,7 @@ final class MoviesApi {
                 else if (code >= 400) err = "The server said " + code;
                 else out = new JSONObject(text);
             } catch (Exception e) {
-                err = "No connection to Alexandria";
+                err = "No connection to the server";
             } finally {
                 if (h != null) h.disconnect();
             }

@@ -130,6 +130,9 @@ final class L {
             {"Mirror display", "Display duplizieren"},
 
             {"Setup guide", "Einrichtungsassistent"},
+            {"Server features", "Server-Funktionen"},
+            {"Movies and download card", "Filme und Download-Karte"},
+            {"VPN button (Tailscale)", "VPN-Schaltfläche (Tailscale)"},
             {"OK Choose  ·  Back Leave the guide", "OK Auswählen  ·  Zurück Assistent verlassen"},
             {"Welcome to FireFrame", "Willkommen bei FireFrame"},
             {"FireFrame replaces Amazon's home screen with a calm one. The next screens explain the main features and let you turn them on or leave them off. Every option, and more, is in Settings, top right. Nothing leaves the TV unless you turn on the weather or a picture of the day.", "FireFrame ersetzt Amazons Startbildschirm durch einen ruhigen. Die nächsten Seiten erklären die wichtigsten Funktionen, und du schaltest sie ein oder lässt sie aus. Alle Optionen und mehr findest du in den Einstellungen oben rechts. Nichts verlässt den Fernseher, solange du Wetter oder ein Bild des Tages nicht einschaltest."},
